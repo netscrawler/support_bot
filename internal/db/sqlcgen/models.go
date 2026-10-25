@@ -7,6 +7,7 @@ package sqlcgen
 import (
 	"database/sql/driver"
 	"fmt"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -52,6 +53,21 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.UserRole), nil
+}
+
+type AuditEvent struct {
+	ID         int64
+	CreatedAt  pgtype.Timestamptz
+	ActorID    pgtype.UUID
+	ActorLogin string
+	ActorIp    *netip.Addr
+	Method     string
+	Action     string
+	ObjectType string
+	ObjectKey  string
+	Result     string
+	Details    []byte
+	RequestID  string
 }
 
 type Chat struct {

@@ -15,6 +15,8 @@ type HTTPError struct {
 	Kind      string       `json:"error"`
 	RequestID string       `json:"request_id"`
 	Fields    []FieldError `json:"fields,omitempty"`
+	Revision  int64        `json:"revision,omitempty"`
+	ETag      string       `json:"etag,omitempty"`
 }
 
 // FieldError describes a single invalid request field.
@@ -41,6 +43,11 @@ func (e *HTTPError) WriteCtx(w http.ResponseWriter, r *http.Request) {
 	out.RequestID = RequestIDFrom(r.Context())
 
 	w.Header().Set("Content-Type", "application/json")
+
+	if out.ETag != "" {
+		w.Header().Set("ETag", out.ETag)
+	}
+
 	w.WriteHeader(out.Code)
 
 	if err := json.NewEncoder(w).Encode(&out); err != nil {

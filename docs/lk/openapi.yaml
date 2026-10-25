@@ -51,11 +51,26 @@ paths:
           $ref: "#/components/responses/Internal"
 components:
   headers:
+    ETag:
+      description: >-
+        Непрозрачное условие записи "<type>:<id>:<revision>", не ключ HTTP-кэша
+        (условные GET и 304 не поддерживаются).
+      schema:
+        type: string
     XRequestID:
       description: Идентификатор запроса, совпадает с request_id в теле ошибки
       schema:
         type: string
   parameters:
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        Сильный ETag ресурса из GET ("<type>:<id>:<revision>"). `*`, слабый
+        ETag и список отклоняются (400 invalid_if_match).
+      schema:
+        type: string
     Limit:
       name: limit
       in: query
@@ -102,6 +117,9 @@ components:
         - invalid_pagination
         - invalid_query
         - unknown_filter
+        - if_match_required
+        - invalid_if_match
+        - version_conflict
     FieldError:
       type: object
       required: [field, code]
@@ -129,6 +147,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FieldError"
+        revision:
+          type: integer
+          description: Текущая ревизия ресурса (только у version_conflict)
+        etag:
+          type: string
+          description: Текущий ETag ресурса (только у version_conflict)
     PageEnvelope:
       type: object
       description: Конверт списка; конкретные списки уточняют items через allOf.
@@ -188,6 +212,28 @@ components:
             $ref: "#/components/schemas/Error"
     Internal:
       description: Внутренняя ошибка
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: >-
+        Конфликт: ресурс изменён другим запросом (version_conflict, в теле
+        текущие revision и etag) или конфликт предметной области
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+        ETag:
+          $ref: "#/components/headers/ETag"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PreconditionRequired:
+      description: Нет заголовка If-Match (if_match_required)
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"
