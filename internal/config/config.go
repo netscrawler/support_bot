@@ -18,6 +18,7 @@ import (
 	"support_bot/internal/collector/zabbix"
 	"support_bot/internal/delivery/smb"
 	"support_bot/internal/delivery/smtp"
+	"support_bot/internal/lk"
 	maxbot "support_bot/internal/max_bot"
 	"support_bot/internal/metrics"
 	"support_bot/internal/pkg/logger"
@@ -54,6 +55,7 @@ type Config struct {
 	Runs           runlog.Config                       `comment:"Журнал запусков отчётов."                                                                                                                                                                                                                                                                           yaml:"runs"`
 	Delivery       delivery                            `comment:"Доставка отчётов."                                                                                                                                                                                                                                                                                  yaml:"delivery"`
 	Secrets        secrets                             `comment:"Шифрование секретов в БД (ctl secret)."                                                                                                                                                                                                                                                             yaml:"secrets"`
+	LK             lk.Config                           `comment:"Личный кабинет (веб-интерфейс и API /api/v1/auth, /api/v1/lk)."                                                                                                                                                                                                                                     yaml:"lk"`
 	Metrics        metrics.Config                      `comment:"Сервер /metrics и /healthz."                                                                                                                                                                                                                                                                        yaml:"metrics"`
 }
 
@@ -206,7 +208,8 @@ func (c Config) Validate() error {
 		errs = append(errs, err)
 	}
 
-	return errors.Join(append(errs, c.Log.Validate(), c.HTTP.Validate())...)
+	return errors.Join(
+		append(errs, c.Log.Validate(), c.HTTP.Validate(), c.LK.Validate())...)
 }
 
 // Приоритет: 1) аргумент командной строки, 2) переменная окружения, 3) значение по умолчанию.

@@ -34,7 +34,11 @@ func TestReason(t *testing.T) {
 		{"net timeout", timeoutError{}, "timeout"},
 		{"telegram 403", &telegoapi.Error{ErrorCode: 403}, "http_4xx"},
 		{"telegram 502", &telegoapi.Error{ErrorCode: 502}, "http_5xx"},
-		{"httplib 404", httplib.NewHTTPError(404, "x"), "http_4xx"},
+		{
+			"httplib 404",
+			httplib.NewHTTPError(404, "not_found", "x"),
+			"http_4xx",
+		},
 		{"other", errors.New("x"), "other"},
 	}
 

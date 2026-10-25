@@ -32,7 +32,7 @@ func newHTTPServer(
 	log *slog.Logger,
 	lc fx.Lifecycle,
 ) *apihttp.Server {
-	httpSrv := apihttp.New(&cfg.HTTP, reportHandler, log)
+	httpSrv := apihttp.New(&cfg.HTTP, &cfg.LK, reportHandler, log)
 
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {

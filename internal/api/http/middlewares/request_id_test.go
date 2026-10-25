@@ -1,0 +1,149 @@
+package middlewares
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"support_bot/internal/pkg/httplib"
+)
+
+func TestMW_RequestID(t *testing.T) {
+	long := strings.Repeat("a", 129)
+	tests := []struct {
+		name     string
+		in       string
+		wantKeep bool
+	}{
+		{"valid kept", "abc-123._X", true},
+		{"max length kept", strings.Repeat("a", 128), true},
+		{"newline replaced", "abc\ndef", false},
+		{"too long replaced", long, false},
+		{"empty generated", "", false},
+	}
+
+	mw := NewMiddleware(slog.New(slog.DiscardHandler), 1024)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var ctxID string
+
+			h := mw.RequestID(
+				http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+					ctxID = httplib.RequestIDFrom(r.Context())
+				}),
+			)
+
+			req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+			req.Header.Set(RequestIDHeader, tt.in)
+
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			got := rec.Header().Get(RequestIDHeader)
+			if got == "" || got != ctxID {
+				t.Fatalf(
+					"header %q, ctx %q: must be equal and non-empty",
+					got,
+					ctxID,
+				)
+			}
+
+			if tt.wantKeep != (got == tt.in) {
+				t.Fatalf(
+					"got %q for input %q, keep=%v",
+					got,
+					tt.in,
+					tt.wantKeep,
+				)
+			}
+		})
+	}
+}
+
+func TestMW_LogRequest_SkipsBodyOnAuthPaths(t *testing.T) {
+	var logBuf bytes.Buffer
+
+	mw := NewMiddleware(slog.New(slog.NewTextHandler(&logBuf, nil)), 1024)
+
+	var seen string
+
+	h := mw.LogRequest(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+
+			seen = string(b)
+		}),
+	)
+
+	const body = `{"password":"hunter2"}`
+
+	for _, path := range []string{"/api/v1/auth/login", "/api/v1/lk/tokens"} {
+		logBuf.Reset()
+
+		req := httptest.NewRequest(
+			http.MethodPost,
+			path,
+			strings.NewReader(body),
+		)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+
+		if strings.Contains(logBuf.String(), "hunter2") {
+			t.Fatalf("%s: body leaked into log: %s", path, logBuf.String())
+		}
+
+		if seen != body {
+			t.Fatalf("%s: next read %q, want %q", path, seen, body)
+		}
+	}
+}
+
+func TestMW_RecoverMiddleware_WritesJSONInternal(t *testing.T) {
+	mw := NewMiddleware(slog.New(slog.DiscardHandler), 1024)
+
+	h := mw.RequestID(mw.RecoverMiddleware(
+		http.HandlerFunc(
+			func(_ http.ResponseWriter, _ *http.Request) { panic("boom") },
+		),
+	))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("got status %d", rec.Code)
+	}
+
+	var out struct {
+		Error     string `json:"error"`
+		RequestID string `json:"request_id"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+
+	if out.Error != "internal" ||
+		out.RequestID != rec.Header().Get(RequestIDHeader) ||
+		out.RequestID == "" {
+		t.Fatalf("unexpected body: %s", rec.Body.String())
+	}
+}
+
+func TestMW_NoStore(t *testing.T) {
+	mw := NewMiddleware(slog.New(slog.DiscardHandler), 1024)
+	rec := httptest.NewRecorder()
+
+	mw.NoStore(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q", got)
+	}
+}

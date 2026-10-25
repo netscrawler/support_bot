@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"support_bot/internal/models"
+	"support_bot/internal/pkg/httplib"
 )
 
 type fakeProvider struct{ err error }
@@ -45,5 +47,31 @@ func TestGetGeneratedReportByID_Errors(t *testing.T) {
 				t.Fatalf("status = %d, want %d", w.Code, tt.want)
 			}
 		})
+	}
+}
+
+func TestGetGeneratedReportByID_ErrorBody(t *testing.T) {
+	h := NewHandler(
+		fakeProvider{err: models.ErrNotFound},
+		slog.New(slog.DiscardHandler),
+	)
+	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+	r = r.WithContext(httplib.WithRequestID(r.Context(), "rid-1"))
+	r.SetPathValue("report_id", "123e4567-e89b-42d3-a456-426614174000")
+
+	w := httptest.NewRecorder()
+
+	h.GetGeneratedReportByID(w, r)
+
+	var body httplib.HTTPError
+
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+
+	if body.Code != http.StatusNotFound || body.Kind != "not_found" ||
+		body.RequestID != "rid-1" || body.Message == "" {
+		t.Fatalf("body = %+v", body)
 	}
 }

@@ -5,8 +5,19 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 )
+
+// Тела этих путей содержат пароли и токены — не читаем и не логируем.
+var noBodyLogPrefixes = []string{"/api/v1/auth/", "/api/v1/lk/"}
+
+func hasNoBodyLog(path string) bool {
+	return slices.ContainsFunc(noBodyLogPrefixes, func(p string) bool {
+		return strings.HasPrefix(path, p)
+	})
+}
 
 type responseRecorder struct {
 	http.ResponseWriter
@@ -39,7 +50,7 @@ func (mw *MW) LogRequest(next http.Handler) http.Handler {
 
 		var loggedBody []byte
 
-		if r.Body != nil {
+		if r.Body != nil && !hasNoBodyLog(r.URL.Path) {
 			limited := io.LimitReader(r.Body, mw.maxBodySize)
 
 			buf, err := io.ReadAll(limited)

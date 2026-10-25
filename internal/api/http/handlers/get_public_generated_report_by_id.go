@@ -19,7 +19,11 @@ func (h *Handler) GetGeneratedReportByID(
 
 	err := common.ValidateReportIDPV(reportID)
 	if err != nil {
-		httplib.NewHTTPError(http.StatusBadRequest, err.Error()).Write(w)
+		httplib.NewHTTPError(
+			http.StatusBadRequest,
+			"invalid_path_param",
+			"invalid report id",
+		).WriteCtx(w, r)
 
 		return
 	}
@@ -27,13 +31,13 @@ func (h *Handler) GetGeneratedReportByID(
 	report, err := h.rp.GenerateReport(r.Context(), reportID)
 	if err != nil {
 		if errors.Is(err, models.ErrNotFound) {
-			httplib.ErrNotFound.Write(w)
+			httplib.ErrNotFound.WriteCtx(w, r)
 
 			return
 		}
 
 		if errors.Is(err, models.ErrLinkExpired) {
-			httplib.ErrGone.Write(w)
+			httplib.ErrGone.WriteCtx(w, r)
 
 			return
 		}
@@ -43,7 +47,7 @@ func (h *Handler) GetGeneratedReportByID(
 			"generate report failed",
 			slog.Any("error", err),
 		)
-		httplib.ErrInternal.Write(w)
+		httplib.ErrInternal.WriteCtx(w, r)
 
 		return
 	}

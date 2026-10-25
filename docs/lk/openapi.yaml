@@ -1,0 +1,197 @@
+openapi: 3.1.0
+info:
+  title: support_bot API
+  version: "1"
+paths:
+  /api/v1/openapi.yaml:
+    get:
+      summary: Спецификация OpenAPI
+      security: []
+      responses:
+        "200":
+          description: Этот документ
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /api/v1/public/report/{report_id}:
+    get:
+      summary: Скачать сформированный отчёт по публичной ссылке
+      description: Публичная ссылка, авторизация не требуется.
+      security: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Файл отчёта
+          headers:
+            Content-Disposition:
+              description: attachment; filename=...
+              schema:
+                type: string
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
+        "500":
+          $ref: "#/components/responses/Internal"
+components:
+  headers:
+    XRequestID:
+      description: Идентификатор запроса, совпадает с request_id в теле ошибки
+      schema:
+        type: string
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Размер страницы
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      description: Смещение
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Q:
+      name: q
+      in: query
+      description: Поисковая строка
+      schema:
+        type: string
+        maxLength: 200
+  schemas:
+    ErrorCode:
+      type: string
+      description: >-
+        Стабильный машинный код ошибки. Значения не меняются; клиент
+        показывает текст по ним, а не по message.
+      enum:
+        - bad_request
+        - unauthorized
+        - forbidden
+        - not_found
+        - conflict
+        - link_expired
+        - internal
+        - invalid_path_param
+        - invalid_json
+        - body_too_large
+        - unsupported_media_type
+        - unknown_field
+        - invalid_pagination
+        - invalid_query
+        - unknown_filter
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+    Error:
+      type: object
+      required: [code, message, error, request_id]
+      properties:
+        code:
+          type: integer
+          description: HTTP-статус
+        message:
+          type: string
+        error:
+          $ref: "#/components/schemas/ErrorCode"
+        request_id:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    PageEnvelope:
+      type: object
+      description: Конверт списка; конкретные списки уточняют items через allOf.
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: {}
+        total:
+          type: integer
+          minimum: 0
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Не найдено
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Gone:
+      description: Ссылка истекла (link_expired)
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: Тело запроса слишком большое (body_too_large)
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: Неподдерживаемый Content-Type (unsupported_media_type)
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: Внутренняя ошибка
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

@@ -1,0 +1,139 @@
+package http
+
+import (
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	openapi "support_bot/docs/lk"
+	"support_bot/internal/api/http/handlers"
+	"support_bot/internal/lk"
+
+	"gopkg.in/yaml.v3"
+)
+
+var specPath = "/api/v1/openapi.yaml"
+
+func diffRoutes(
+	registered, documented []string,
+) (notDocumented, notRegistered []string) {
+	for _, r := range registered {
+		if !slices.Contains(documented, r) {
+			notDocumented = append(notDocumented, r)
+		}
+	}
+
+	for _, d := range documented {
+		if !slices.Contains(registered, d) {
+			notRegistered = append(notRegistered, d)
+		}
+	}
+
+	return notDocumented, notRegistered
+}
+
+func TestDiffRoutes(t *testing.T) {
+	tests := []struct {
+		name                     string
+		registered, documented   []string
+		wantNotDoc, wantNotRegis []string
+	}{
+		{"match", []string{"GET /a"}, []string{"GET /a"}, nil, nil},
+		{
+			"extra registered",
+			[]string{"GET /a", "POST /b"},
+			[]string{"GET /a"},
+			[]string{"POST /b"},
+			nil,
+		},
+		{
+			"extra documented",
+			[]string{"GET /a"},
+			[]string{"GET /a", "GET /c"},
+			nil,
+			[]string{"GET /c"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			nd, nr := diffRoutes(tt.registered, tt.documented)
+			if !slices.Equal(nd, tt.wantNotDoc) ||
+				!slices.Equal(nr, tt.wantNotRegis) {
+				t.Fatalf("got %v, %v", nd, nr)
+			}
+		})
+	}
+}
+
+func TestOpenAPI_MatchesRoutes(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	s := New(
+		&Config{MaxBodyBytes: 1024},
+		&lk.Config{Enabled: true},
+		handlers.NewHandler(notFoundProvider{}, log),
+		log,
+	)
+
+	var registered []string
+
+	for _, r := range s.Router().Routes() {
+		if r.Method == "" || r.Pattern == specPath {
+			continue
+		}
+
+		registered = append(registered, r.Method+" "+r.Pattern)
+	}
+
+	var spec struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+
+	if err := yaml.Unmarshal(openapi.Spec, &spec); err != nil {
+		t.Fatal(err)
+	}
+
+	var documented []string
+
+	for path, ops := range spec.Paths {
+		if path == specPath {
+			continue
+		}
+
+		for m := range ops {
+			if slices.Contains(
+				[]string{"get", "post", "put", "patch", "delete", "head"},
+				m,
+			) {
+				documented = append(documented, strings.ToUpper(m)+" "+path)
+			}
+		}
+	}
+
+	notDoc, notReg := diffRoutes(registered, documented)
+	for _, r := range notDoc {
+		t.Errorf("route registered but missing in OpenAPI: %s", r)
+	}
+
+	for _, r := range notReg {
+		t.Errorf("route in OpenAPI but not registered: %s", r)
+	}
+}
+
+func TestOpenAPI_Served(t *testing.T) {
+	rec := serve(t, true, http.MethodGet, specPath)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	if ct := rec.Header().Get("Content-Type"); ct != "application/yaml" {
+		t.Fatalf("content-type = %q", ct)
+	}
+
+	if !strings.HasPrefix(rec.Body.String(), "openapi: 3.1") {
+		t.Fatalf("body = %q", rec.Body.String()[:20])
+	}
+}

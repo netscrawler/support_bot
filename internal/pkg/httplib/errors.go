@@ -1,60 +1,103 @@
 package httplib
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 )
 
 // HTTPError is an error that knows how to render itself as a RespondJSON HTTP
-// response.
+// response: {code,message,error,request_id,fields?}.
 type HTTPError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code      int          `json:"code"`
+	Message   string       `json:"message"`
+	Kind      string       `json:"error"`
+	RequestID string       `json:"request_id"`
+	Fields    []FieldError `json:"fields,omitempty"`
 }
 
-func NewHTTPError(code int, message string) *HTTPError {
-	return &HTTPError{Code: code, Message: message}
+// FieldError describes a single invalid request field.
+type FieldError struct {
+	Field   string `json:"field"`
+	Code    string `json:"code"`
+	Message string `json:"message,omitempty"`
+}
+
+// NewHTTPError builds an error; kind is a stable snake_case code.
+func NewHTTPError(code int, kind, message string) *HTTPError {
+	return &HTTPError{Code: code, Kind: kind, Message: message}
 }
 
 func (e *HTTPError) Error() string {
 	return e.Message
 }
 
-// Write sets the response status to e.Code and writes e as a RespondJSON body.
-func (e *HTTPError) Write(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(e.Code)
+// WriteCtx sets the response status to e.Code and writes e as a JSON body with
+// the request ID from r's context. It encodes a copy: Err* values are shared.
+func (e *HTTPError) WriteCtx(w http.ResponseWriter, r *http.Request) {
+	out := *e
 
-	if err := json.NewEncoder(w).Encode(e); err != nil {
+	out.RequestID = RequestIDFrom(r.Context())
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(out.Code)
+
+	if err := json.NewEncoder(w).Encode(&out); err != nil {
 		slog.Error("write HTTP error", slog.Any("error", err))
 	}
+}
+
+type requestIDKey struct{}
+
+// WithRequestID returns ctx carrying the request ID.
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
+// RequestIDFrom returns the request ID stored in ctx, or "".
+func RequestIDFrom(ctx context.Context) string {
+	if id, ok := ctx.Value(requestIDKey{}).(string); ok {
+		return id
+	}
+
+	return ""
 }
 
 var (
 	ErrBadRequest = NewHTTPError(
 		http.StatusBadRequest,
+		"bad_request",
 		"the request could not be understood or was missing required parameters",
 	)
 	ErrUnauthorized = NewHTTPError(
 		http.StatusUnauthorized,
+		"unauthorized",
 		"authentication is required and has failed or has not been provided",
 	)
 	ErrForbidden = NewHTTPError(
 		http.StatusForbidden,
+		"forbidden",
 		"you do not have permission to access this resource",
 	)
 	ErrNotFound = NewHTTPError(
 		http.StatusNotFound,
+		"not_found",
 		"the requested resource could not be found",
 	)
 	ErrConflict = NewHTTPError(
 		http.StatusConflict,
+		"conflict",
 		"the request conflicts with the current state of the resource",
 	)
-	ErrGone     = NewHTTPError(http.StatusGone, "the link has expired")
+	ErrGone = NewHTTPError(
+		http.StatusGone,
+		"link_expired",
+		"the link has expired",
+	)
 	ErrInternal = NewHTTPError(
 		http.StatusInternalServerError,
+		"internal",
 		"an unexpected error occurred while processing the request",
 	)
 )

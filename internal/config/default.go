@@ -12,6 +12,7 @@ import (
 	"support_bot/internal/collector/zabbix"
 	"support_bot/internal/delivery/smb"
 	"support_bot/internal/delivery/smtp"
+	"support_bot/internal/lk"
 	maxbot "support_bot/internal/max_bot"
 	"support_bot/internal/metrics"
 	"support_bot/internal/pkg/logger"
@@ -113,6 +114,7 @@ func Default() *Config {
 			MaxHeaderBytes:    1 << 20,
 			MaxBodyBytes:      10 << 20,
 		},
+		LK: lk.Config{CookieSecure: true},
 		Delivery: delivery{Retry: deliveryRetry{
 			Delays: retry.Delays{
 				time.Second,

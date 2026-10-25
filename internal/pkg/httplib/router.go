@@ -36,14 +36,27 @@ type Router struct {
 	mux         *http.ServeMux
 	prefix      string
 	middlewares []Middleware
+	routes      *[]Route // shared with groups
+}
+
+// Route is a registered route: full pattern with group prefix, Method empty
+// for a catch-all.
+type Route struct {
+	Method  string
+	Pattern string
 }
 
 func NewRouter() *Router {
-	return &Router{mux: http.NewServeMux()}
+	return NewRouterWithMux(http.NewServeMux())
 }
 
 func NewRouterWithMux(mux *http.ServeMux) *Router {
-	return &Router{mux: mux}
+	return &Router{mux: mux, routes: &[]Route{}}
+}
+
+// Routes returns a copy of all routes registered on the router and its groups.
+func (r *Router) Routes() []Route {
+	return append([]Route(nil), *r.routes...)
 }
 
 // Mux returns the underlying mux, e.g. to wrap it in global middleware
@@ -65,6 +78,7 @@ func (r *Router) Group(prefix string, fn func(r *Router)) {
 		mux:         r.mux,
 		prefix:      r.prefix + prefix,
 		middlewares: append([]Middleware(nil), r.middlewares...),
+		routes:      r.routes,
 	}
 	fn(child)
 }
@@ -74,10 +88,14 @@ func (r *Router) Handle(
 	pattern string,
 	handler http.Handler,
 ) {
-	r.mux.Handle(
-		string(method)+" "+r.prefix+pattern,
-		Chain(handler, r.middlewares...),
-	)
+	pattern = r.prefix + pattern
+	*r.routes = append(*r.routes, Route{string(method), pattern})
+
+	if method != "" { // empty method registers a pattern matching any method
+		pattern = string(method) + " " + pattern
+	}
+
+	r.mux.Handle(pattern, Chain(handler, r.middlewares...))
 }
 
 func (r *Router) HandleFunc(

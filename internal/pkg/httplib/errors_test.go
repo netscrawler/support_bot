@@ -2,23 +2,29 @@ package httplib
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
 func TestHTTPError_Error_ReturnsMessage(t *testing.T) {
-	err := NewHTTPError(400, "bad input")
+	err := NewHTTPError(400, "bad_request", "bad input")
 
 	if got := err.Error(); got != "bad input" {
 		t.Fatalf("got %q, want %q", got, "bad input")
 	}
 }
 
-func TestHTTPError_Write_SetsStatusAndJSONBody(t *testing.T) {
-	err := NewHTTPError(404, "not found")
+func TestHTTPError_WriteCtx_SetsStatusAndJSONBody(t *testing.T) {
+	err := NewHTTPError(404, "not_found", "not found")
+
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+	req = req.WithContext(WithRequestID(req.Context(), "rid-1"))
 
 	rec := httptest.NewRecorder()
-	err.Write(rec)
+	err.WriteCtx(rec, req)
 
 	if rec.Code != 404 {
 		t.Fatalf("got status %d, want 404", rec.Code)
@@ -28,14 +34,41 @@ func TestHTTPError_Write_SetsStatusAndJSONBody(t *testing.T) {
 		t.Fatalf("got Content-Type %q, want application/json", ct)
 	}
 
-	var body HTTPError
+	var body map[string]any
 
 	if decErr := json.Unmarshal(rec.Body.Bytes(), &body); decErr != nil {
 		t.Fatalf("failed to decode body: %v", decErr)
 	}
 
-	if body.Code != 404 || body.Message != "not found" {
-		t.Fatalf("got body %+v, want {Code:404 Message:not found}", body)
+	want := map[string]any{
+		"code": float64(404), "message": "not found",
+		"error": "not_found", "request_id": "rid-1",
+	}
+	if !reflect.DeepEqual(body, want) {
+		t.Fatalf("got body %v, want %v (no fields key)", body, want)
+	}
+}
+
+func TestHTTPError_WriteCtx_DoesNotMutateShared(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+	req = req.WithContext(WithRequestID(req.Context(), "rid-2"))
+
+	ErrNotFound.WriteCtx(httptest.NewRecorder(), req)
+
+	if ErrNotFound.RequestID != "" {
+		t.Fatalf("shared ErrNotFound mutated: %q", ErrNotFound.RequestID)
+	}
+}
+
+func TestDefaultHTTPErrors_HaveKind(t *testing.T) {
+	for _, e := range []*HTTPError{
+		ErrBadRequest, ErrUnauthorized, ErrForbidden, ErrNotFound,
+		ErrConflict, ErrGone, ErrInternal,
+	} {
+		if e.Kind == "" {
+			t.Errorf("code %d: empty Kind", e.Code)
+		}
 	}
 }
 

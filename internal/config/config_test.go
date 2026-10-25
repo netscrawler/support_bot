@@ -19,6 +19,7 @@ import (
 	"support_bot/internal/config"
 	"support_bot/internal/delivery/smb"
 	"support_bot/internal/delivery/smtp"
+	"support_bot/internal/lk"
 	maxbot "support_bot/internal/max_bot"
 	"support_bot/internal/pkg/retry"
 	"support_bot/internal/pkg/secret"
@@ -265,6 +266,22 @@ func TestValidate(t *testing.T) {
 			mutate: func(c *config.Config) {
 				c.Secrets.Key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 			},
+		},
+		{
+			name:    "lk включён без public_origin",
+			mutate:  func(c *config.Config) { c.LK.Enabled = true },
+			wantErr: []string{"lk.public_origin"},
+		},
+		{
+			name: "lk плохой CIDR",
+			mutate: func(c *config.Config) {
+				c.LK = lk.Config{
+					Enabled:        true,
+					PublicOrigin:   "https://lk.example.com",
+					TrustedProxies: []string{"10.0.0.0/33"},
+				}
+			},
+			wantErr: []string{"lk.trusted_proxies"},
 		},
 		{
 			name: "две ошибки разом",

@@ -1,0 +1,54 @@
+// Package lk — личный кабинет: веб-интерфейс и API /api/v1/auth, /api/v1/lk.
+package lk
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
+)
+
+type Config struct {
+	Enabled        bool     `comment:"Включает маршруты /api/v1/auth и /api/v1/lk; меняется только с рестартом."                                                                             env:"LK_ENABLED"         env-default:"false"    yaml:"enabled"`
+	PublicOrigin   string   `comment:"Внешний адрес ЛК: схема, хост и порт без пути (https://lk.example.com); нужен для проверки Origin."                                                    env:"LK_PUBLIC_ORIGIN"   yaml:"public_origin"`
+	TrustedProxies []string `comment:"CIDR обратных прокси, которым доверяем X-Forwarded-For; по умолчанию пусто."                                                                           env:"LK_TRUSTED_PROXIES" yaml:"trusted_proxies"`
+	CookieSecure   bool     `comment:"Флаг Secure у cookie сессии; false — только для локальной разработки по http."                                                                         env:"LK_COOKIE_SECURE"   env-default:"true"     yaml:"cookie_secure"`
+}
+
+// Validate проверяет секцию только при enabled: true.
+func (c *Config) Validate() error {
+	if !c.Enabled {
+		return nil
+	}
+
+	var errs []error
+
+	if c.PublicOrigin == "" {
+		errs = append(errs, errors.New("lk.public_origin: not set"))
+	} else if !validOrigin(c.PublicOrigin) {
+		errs = append(errs, errors.New(
+			"lk.public_origin: must be an absolute URL with scheme and host, without path",
+		))
+	}
+
+	for i, p := range c.TrustedProxies {
+		if _, err := netip.ParsePrefix(p); err != nil {
+			errs = append(
+				errs,
+				fmt.Errorf("lk.trusted_proxies[%d]: invalid CIDR %q", i, p),
+			)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func validOrigin(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" &&
+		(u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == "" && u.User == nil
+}

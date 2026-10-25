@@ -3,6 +3,7 @@ package httplib
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -139,5 +140,22 @@ func TestChain_WrapsOuterToInner(t *testing.T) {
 		if order[i] != want[i] {
 			t.Fatalf("got order=%v, want %v", order, want)
 		}
+	}
+}
+
+func TestRouter_Routes_IncludesNestedGroups(t *testing.T) {
+	r := NewRouter()
+	r.Group("/api", func(r *Router) {
+		r.Group("/v1", func(r *Router) {
+			r.Get("/x", func(http.ResponseWriter, *http.Request) {})
+			r.HandleFunc("", "/", func(http.ResponseWriter, *http.Request) {})
+		})
+	})
+
+	got := r.Routes()
+	want := []Route{{"GET", "/api/v1/x"}, {"", "/api/v1/"}}
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

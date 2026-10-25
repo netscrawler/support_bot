@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	openapi "support_bot/docs/lk"
 	"support_bot/internal/api/http/handlers"
 	"support_bot/internal/api/http/middlewares"
+	"support_bot/internal/lk"
 	"support_bot/internal/pkg/httplib"
 )
 
@@ -21,6 +23,7 @@ type Server struct {
 
 func New(
 	cfg *Config,
+	_ *lk.Config, // lk.enabled включит маршруты auth/lk (появятся с L1.3)
 	reportHandler *handlers.Handler,
 	log *slog.Logger,
 ) *Server {
@@ -30,6 +33,7 @@ func New(
 	// Group() снимает копию текущей цепочки middleware, поэтому Use() должен
 	// быть вызван до регистрации групп/роутов — иначе они получат пустую цепочку.
 	router.Use(
+		mw.RequestID,
 		mw.RecoverMiddleware,
 		mw.Metrics,
 		mw.Trace,
@@ -37,9 +41,33 @@ func New(
 		mw.LogRequest,
 	)
 
+	router.Get(
+		"/api/v1/openapi.yaml",
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/yaml")
+
+			if _, err := w.Write(openapi.Spec); err != nil {
+				log.Warn("write openapi spec", slog.Any("error", err))
+			}
+		},
+	)
+
 	router.Group("/api/v1/public", func(r *httplib.Router) {
 		r.Get("/report/{report_id}", reportHandler.GetGeneratedReportByID)
 	})
+
+	// Маршруты auth/lk регистрируются здесь только при lk.enabled; catch-all
+	// всегда, чтобы 404 прошёл через цепочку группы (JSON, request id, no-store).
+	notFound := func(w http.ResponseWriter, r *http.Request) {
+		httplib.ErrNotFound.WriteCtx(w, r)
+	}
+
+	for _, prefix := range []string{"/api/v1/auth", "/api/v1/lk"} {
+		router.Group(prefix, func(r *httplib.Router) {
+			r.Use(mw.NoStore)
+			r.HandleFunc("", "/", notFound)
+		})
+	}
 
 	return &Server{
 		srv: &http.Server{

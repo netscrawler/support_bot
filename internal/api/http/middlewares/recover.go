@@ -1,6 +1,10 @@
 package middlewares
 
-import "net/http"
+import (
+	"net/http"
+
+	"support_bot/internal/pkg/httplib"
+)
 
 func (mw *MW) RecoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -14,7 +18,7 @@ func (mw *MW) RecoverMiddleware(next http.Handler) http.Handler {
 					"url", r.URL.String(),
 				)
 
-				w.WriteHeader(http.StatusInternalServerError)
+				httplib.ErrInternal.WriteCtx(w, r)
 			}
 		}()
 
