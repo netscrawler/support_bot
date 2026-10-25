@@ -53,8 +53,11 @@ paths:
     post:
       summary: Вход по логину и паролю
       description: >-
-        Проверяет локальные учётные данные. Сессия выдаётся в следующем
-        изменении, пока успех — 204 без тела.
+        Проверяет локальные учётные данные и открывает сессию. Присланная
+        cookie сессии при проверке игнорируется, а сессия этой же учётки,
+        которую она задаёт, заменяется новой. Заголовок Authorization не
+        принимается (unsupported_auth_method). Если приходит заголовок Origin,
+        он должен совпадать с публичным origin (csrf_failed).
       security: []
       requestBody:
         required: true
@@ -63,15 +66,27 @@ paths:
             schema:
               $ref: "#/components/schemas/LoginRequest"
       responses:
-        "204":
-          description: Учётные данные верны
+        "200":
+          description: Сессия открыта; в теле профиль и CSRF-токен
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
+            Set-Cookie:
+              description: >-
+                sbot_session=<токен>; HttpOnly; Secure; SameSite=Lax; Path=/;
+                Max-Age=604800
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -80,7 +95,102 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/Internal"
+  /api/v1/auth/logout:
+    post:
+      summary: Выход
+      description: >-
+        Удаляет текущую сессию и очищает cookie. Истёкшая, неизвестная или
+        отсутствующая cookie даёт 204 без действий. Для действующей сессии
+        нужен верный X-CSRF-Token (csrf_failed).
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "204":
+          description: Cookie очищена
+          headers:
+            Set-Cookie:
+              description: sbot_session=; Max-Age=0
+              schema:
+                type: string
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/auth/me:
+    get:
+      summary: Профиль текущей учётки
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Профиль и CSRF-токен сессии
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/auth/sessions:
+    get:
+      summary: Активные сессии текущей учётки
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Сессии, последние по активности первыми
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SessionInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/auth/sessions/{session_id}:
+    delete:
+      summary: Завершить сессию
+      description: Чужая или неизвестная сессия даёт 404.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Сессия удалена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sbot_session
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
   headers:
     ETag:
       description: >-
@@ -153,6 +263,52 @@ components:
         - version_conflict
         - invalid_credentials
         - rate_limited
+        - csrf_failed
+        - unsupported_auth_method
+    Me:
+      type: object
+      required:
+        - id
+        - login
+        - display_name
+        - email
+        - source
+        - role
+        - permissions
+        - groups
+        - telegram_linked
+        - csrf_token
+        - must_change_password
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        source:
+          type: string
+        role:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+            enum: [manage_delivery, publish_reports]
+        groups:
+          type: array
+          items:
+            type: string
+        telegram_linked:
+          type: boolean
+        csrf_token:
+          type: [string, "null"]
+          description: CSRF-токен сессии; null для аутентификации не по сессии
+        must_change_password:
+          type: boolean
     LoginRequest:
       type: object
       additionalProperties: false
@@ -197,6 +353,26 @@ components:
         etag:
           type: string
           description: Текущий ETag ресурса (только у version_conflict)
+    SessionInfo:
+      type: object
+      required: [id, created_at, last_request_at, ip, user_agent, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        last_request_at:
+          type: string
+          format: date-time
+        ip:
+          type: [string, "null"]
+        user_agent:
+          type: string
+        current:
+          type: boolean
+          description: Сессия, из которой сделан запрос
     PageEnvelope:
       type: object
       description: Конверт списка; конкретные списки уточняют items через allOf.
@@ -220,8 +396,19 @@ components:
             $ref: "#/components/schemas/Error"
     Unauthorized:
       description: >-
-        Неверные учётные данные (invalid_credentials). Ответ одинаков для
-        неизвестного логина, неверного пароля, блокировки и отключённой учётки.
+        Нет действующей аутентификации (unauthorized: нет, истекла или
+        завершена сессия) или неверные учётные данные при входе
+        (invalid_credentials: ответ одинаков для неизвестного логина, неверного
+        пароля, блокировки и отключённой учётки).
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Запрещено (csrf_failed — чужой Origin или неверный CSRF-токен)
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"

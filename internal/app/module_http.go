@@ -33,9 +33,10 @@ func newReportHandler(
 type authDeps struct {
 	fx.Out
 
-	Handler *apihandlers.AuthHandler
-	Limiter *auth.RateLimiter
-	Trusted []netip.Prefix
+	Handler  *apihandlers.AuthHandler
+	Sessions *auth.Sessions
+	Limiter  *auth.RateLimiter
+	Trusted  []netip.Prefix
 }
 
 func newAuthDeps(
@@ -65,12 +66,16 @@ func newAuthDeps(
 		},
 	})
 
+	sessions := auth.NewSessions(db.GetConn(), cfg.LK.CookieSecure)
+
 	return authDeps{
 		Handler: apihandlers.NewAuthHandler(
-			auth.NewLogin(db.GetConn()), trusted, cfg.HTTP.MaxBodyBytes, log,
+			auth.NewLogin(db.GetConn()), sessions, trusted,
+			cfg.LK.PublicOrigin, cfg.HTTP.MaxBodyBytes, log,
 		),
-		Limiter: rl,
-		Trusted: trusted,
+		Sessions: sessions,
+		Limiter:  rl,
+		Trusted:  trusted,
 	}, nil
 }
 
@@ -78,13 +83,21 @@ func newHTTPServer(
 	cfg *config.Config,
 	reportHandler *apihandlers.Handler,
 	authHandler *apihandlers.AuthHandler,
+	sessions *auth.Sessions,
 	rl *auth.RateLimiter,
 	trusted []netip.Prefix,
 	log *slog.Logger,
 	lc fx.Lifecycle,
 ) *apihttp.Server {
 	httpSrv := apihttp.New(
-		&cfg.HTTP, &cfg.LK, reportHandler, authHandler, rl, trusted, log,
+		&cfg.HTTP, &cfg.LK, reportHandler,
+		apihttp.LKDeps{
+			Auth:     authHandler,
+			Sessions: sessions,
+			Limiter:  rl,
+			Trusted:  trusted,
+		},
+		log,
 	)
 
 	lc.Append(fx.Hook{

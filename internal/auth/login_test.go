@@ -66,11 +66,21 @@ func (a acct) expectSelect(pool pgxmock.PgxPoolIface, login string) {
 	hash := testHash
 	pool.ExpectQuery(selectSQL).WithArgs(login).WillReturnRows(
 		pgxmock.NewRows([]string{
-			"id", "login", "role", "source", "password_hash",
-			"must_change_password", "failed_logins", "locked_until", "disabled",
+			"id",
+			"login",
+			"display_name",
+			"email",
+			"role",
+			"source",
+			"permissions",
+			"password_hash",
+			"must_change_password",
+			"failed_logins",
+			"locked_until",
+			"disabled",
 		}).AddRow(
-			pgtype.UUID{Bytes: a.id, Valid: true}, login, "admin", a.source,
-			&hash, true, a.failed, a.locked, a.disabled,
+			pgtype.UUID{Bytes: a.id, Valid: true}, login, "Ivan", "i@x.io",
+			"admin", a.source, []string{}, &hash, true, a.failed, a.locked, a.disabled,
 		),
 	)
 }

@@ -59,6 +59,7 @@ func call(
 	t *testing.T,
 	setup func(pgxmock.PgxPoolIface),
 	login, password string,
+	mod ...func(*http.Request),
 ) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 
@@ -73,10 +74,10 @@ func call(
 	var logs bytes.Buffer
 
 	h := NewAuthHandler(
-		auth.NewLogin(
-			pool,
-		),
+		auth.NewLogin(pool),
+		auth.NewSessions(pool, true),
 		nil,
+		"",
 		1024,
 		slog.New(slog.NewTextHandler(&logs, nil)),
 	)
@@ -85,6 +86,10 @@ func call(
 	req.Header.Set("Content-Type", "application/json")
 
 	req.RemoteAddr = "192.0.2.1:1234"
+
+	for _, m := range mod {
+		m(req)
+	}
 
 	rec := httptest.NewRecorder()
 	h.Login(rec, req)
@@ -96,11 +101,12 @@ func selectAccount(pool pgxmock.PgxPoolIface, login string) {
 	hash := testHash
 	pool.ExpectQuery(selectQ).WithArgs(login).WillReturnRows(
 		pgxmock.NewRows([]string{
-			"id", "login", "role", "source", "password_hash",
+			"id", "login", "display_name", "email", "role", "source",
+			"permissions", "password_hash",
 			"must_change_password", "failed_logins", "locked_until", "disabled",
 		}).AddRow(
-			pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, login, "admin",
-			"local", &hash, false, int32(0), pgtype.Timestamptz{}, false,
+			pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, login, "Ivan",
+			"i@x.io", "admin", "local", []string{}, &hash, false, int32(0), pgtype.Timestamptz{}, false,
 		),
 	)
 }
@@ -152,20 +158,116 @@ func TestLogin_InvalidCredentialsIdentical(t *testing.T) {
 	}
 }
 
+func expectLogin(p pgxmock.PgxPoolIface) {
+	p.ExpectBegin()
+	selectAccount(p, "ivanov")
+	p.ExpectExec("update accounts set failed_logins = 0").
+		WithArgs(anyArgs(2)...).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
+		WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	p.ExpectCommit()
+}
+
+// expectSession ожидает транзакцию Create; oldHash != nil — удаление присланной сессии.
+func expectSession(p pgxmock.PgxPoolIface, oldHash []byte) {
+	p.ExpectBegin()
+	p.ExpectQuery("from accounts").WithArgs(anyArgs(1)...).
+		WillReturnRows(pgxmock.NewRows([]string{"id"}).
+			AddRow(pgtype.UUID{Bytes: [16]byte{1}, Valid: true}))
+
+	if oldHash != nil {
+		p.ExpectExec("delete from sessions").
+			WithArgs(oldHash, pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("DELETE", 1))
+	}
+
+	p.ExpectExec("delete from sessions").WithArgs(anyArgs(3)...).
+		WillReturnResult(pgxmock.NewResult("DELETE", 0))
+	p.ExpectQuery("count").WithArgs(anyArgs(1)...).
+		WillReturnRows(pgxmock.NewRows([]string{"count"}).AddRow(int64(0)))
+	p.ExpectExec("insert into sessions").WithArgs(anyArgs(8)...).
+		WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	p.ExpectCommit()
+}
+
+func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == auth.CookieName {
+			return c
+		}
+	}
+
+	t.Fatal("no session cookie")
+
+	return nil
+}
+
 func TestLogin_Success(t *testing.T) {
-	rec, _ := call(t, func(p pgxmock.PgxPoolIface) {
-		p.ExpectBegin()
-		selectAccount(p, "ivanov")
-		p.ExpectExec("update accounts set failed_logins = 0").
-			WithArgs(anyArgs(2)...).
-			WillReturnResult(pgxmock.NewResult("UPDATE", 1))
-		p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
-			WillReturnResult(pgxmock.NewResult("INSERT", 1))
-		p.ExpectCommit()
+	rec, logs := call(t, func(p pgxmock.PgxPoolIface) {
+		expectLogin(p)
+		expectSession(p, nil)
 	}, "ivanov", testPW)
 
-	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+
+	c := sessionCookie(t, rec)
+	if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" ||
+		c.Value == "" {
+		t.Fatalf("cookie = %+v", c)
+	}
+
+	var me meResponse
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+		t.Fatal(err)
+	}
+
+	if me.Role != "admin" || me.CSRFToken == nil || *me.CSRFToken == "" {
+		t.Fatalf("me = %+v", me)
+	}
+
+	if strings.Contains(logs, c.Value) {
+		t.Fatal("session token leaked to log")
+	}
+}
+
+func TestLogin_ReplacesPresentedSession(t *testing.T) {
+	const old = "old-token"
+
+	rec, _ := call(t, func(p pgxmock.PgxPoolIface) {
+		expectLogin(p)
+		expectSession(p, auth.HashToken(old))
+	}, "ivanov", testPW, func(r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: old})
+	})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	if v := sessionCookie(t, rec).Value; v == old {
+		t.Fatal("cookie value not rotated")
+	}
+}
+
+func TestLogin_RejectsAuthorizationHeader(t *testing.T) {
+	rec, _ := call(t, func(pgxmock.PgxPoolIface) {}, "ivanov", testPW,
+		func(r *http.Request) { r.Header.Set("Authorization", "Bearer x") })
+
+	var b errBody
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusBadRequest ||
+		b.Error != "unsupported_auth_method" {
+		t.Fatalf("status = %d, body = %+v", rec.Code, b)
 	}
 }
 

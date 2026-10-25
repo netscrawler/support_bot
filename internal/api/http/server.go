@@ -23,13 +23,19 @@ type Server struct {
 	log *slog.Logger
 }
 
+// LKDeps — зависимости маршрутов личного кабинета.
+type LKDeps struct {
+	Auth     *handlers.AuthHandler
+	Sessions *auth.Sessions
+	Limiter  *auth.RateLimiter
+	Trusted  []netip.Prefix
+}
+
 func New(
 	cfg *Config,
 	lkCfg *lk.Config,
 	reportHandler *handlers.Handler,
-	authHandler *handlers.AuthHandler,
-	rl *auth.RateLimiter,
-	trusted []netip.Prefix,
+	lkDeps LKDeps,
 	log *slog.Logger,
 ) *Server {
 	router := httplib.NewRouter()
@@ -76,9 +82,29 @@ func New(
 
 	if lkCfg.Enabled {
 		router.Group("/api/v1/auth", func(r *httplib.Router) {
-			// Лимитер стоит до разбора тела.
-			r.Use(mw.NoStore, auth.Middleware(rl, trusted))
-			r.Post("/login", authHandler.Login)
+			r.Use(mw.NoStore)
+
+			r.Group("", func(r *httplib.Router) {
+				// Лимитер стоит до разбора тела.
+				r.Use(
+					auth.Middleware(lkDeps.Limiter, lkDeps.Trusted),
+					auth.CheckOrigin(lkCfg.PublicOrigin),
+				)
+				r.Post("/login", lkDeps.Auth.Login)
+			})
+
+			// Logout сам разбирает cookie: просроченная сессия не даёт 401.
+			r.Post("/logout", lkDeps.Auth.Logout)
+
+			r.Group("", func(r *httplib.Router) {
+				r.Use(
+					lkDeps.Sessions.Authenticate(lkDeps.Trusted, log),
+					auth.CSRF(lkCfg.PublicOrigin),
+				)
+				r.Get("/me", lkDeps.Auth.Me)
+				r.Get("/sessions", lkDeps.Auth.ListSessions)
+				r.Delete("/sessions/{session_id}", lkDeps.Auth.DeleteSession)
+			})
 		})
 	}
 

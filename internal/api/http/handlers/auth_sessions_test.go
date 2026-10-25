@@ -1,0 +1,268 @@
+package handlers
+
+import (
+	"encoding/json/v2"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"support_bot/internal/auth"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pashagolub/pgxmock/v4"
+)
+
+const (
+	getSessQ = "from sessions s join accounts a"
+	delSessQ = "delete from sessions where id"
+	listQ    = "from sessions where account_id"
+	sessTok  = "tok"
+	sessCSRF = "csrf-1"
+)
+
+var (
+	curID   = uuid.MustParse("00000000-0000-0000-0000-0000000000a1")
+	otherID = uuid.MustParse("00000000-0000-0000-0000-0000000000b2")
+)
+
+func pg(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+func expectLookup(p pgxmock.PgxPoolIface) {
+	now := time.Now()
+	p.ExpectQuery(getSessQ).WithArgs(auth.HashToken(sessTok)).WillReturnRows(
+		pgxmock.NewRows([]string{
+			"id", "account_id", "csrf_token", "created_at", "last_request_at",
+			"login", "display_name", "email", "source", "role", "permissions",
+			"disabled", "must_change_password",
+		}).AddRow(
+			pg(
+				curID,
+			), pg(uuid.MustParse("00000000-0000-0000-0000-00000000acc1")),
+			sessCSRF, now, now, "ivanov", "Ivan", "i@x.io", "local", "admin",
+			[]string{}, false, false,
+		),
+	)
+}
+
+// callSess вызывает хендлер под ручной подстановкой сессии (как Authenticate+CSRF в сервере).
+func callSess(
+	t *testing.T,
+	setup func(pgxmock.PgxPoolIface),
+	method, target string,
+	csrf bool,
+	cookie bool,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+	setup(pool)
+
+	s := auth.NewSessions(pool, true)
+	h := NewAuthHandler(
+		auth.NewLogin(pool), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+	)
+	req := httptest.NewRequest(method, target, http.NoBody)
+
+	if cookie {
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sessTok})
+	}
+
+	if csrf {
+		req.Header.Set("X-Csrf-Token", sessCSRF)
+	}
+
+	rec := httptest.NewRecorder()
+
+	// Маршрутизация и Authenticate — как в сервере.
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/auth/logout", h.Logout)
+	mux.Handle(
+		"GET /api/v1/auth/me",
+		s.Authenticate(
+			nil,
+			slog.New(slog.DiscardHandler),
+		)(
+			http.HandlerFunc(h.Me),
+		),
+	)
+	mux.Handle(
+		"GET /api/v1/auth/sessions",
+		s.Authenticate(
+			nil,
+			slog.New(slog.DiscardHandler),
+		)(
+			http.HandlerFunc(h.ListSessions),
+		),
+	)
+	mux.Handle(
+		"DELETE /api/v1/auth/sessions/{session_id}",
+		s.Authenticate(
+			nil,
+			slog.New(slog.DiscardHandler),
+		)(
+			auth.CSRF("")(http.HandlerFunc(h.DeleteSession)),
+		),
+	)
+	mux.ServeHTTP(rec, req)
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	return rec
+}
+
+func cleared(rec *httptest.ResponseRecorder) bool {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == auth.CookieName && c.MaxAge < 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
+func TestLogout(t *testing.T) {
+	url := "/api/v1/auth/logout"
+
+	rec := callSess(t, func(p pgxmock.PgxPoolIface) {
+		expectLookup(p)
+		p.ExpectBegin()
+		p.ExpectExec(delSessQ).WithArgs(pg(curID), pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("DELETE", 1))
+		p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
+			WillReturnResult(pgxmock.NewResult("INSERT", 1))
+		p.ExpectCommit()
+	}, http.MethodPost, url, true, true)
+	if rec.Code != http.StatusNoContent || !cleared(rec) {
+		t.Fatalf("status = %d cleared = %v", rec.Code, cleared(rec))
+	}
+
+	rec = callSess(t, expectLookup, http.MethodPost, url, false, true)
+	if rec.Code != http.StatusForbidden || cleared(rec) {
+		t.Fatalf("no csrf: status = %d", rec.Code)
+	}
+
+	rec = callSess(t, func(p pgxmock.PgxPoolIface) {
+		p.ExpectQuery(getSessQ).WithArgs(auth.HashToken(sessTok)).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}))
+	}, http.MethodPost, url, false, true)
+	if rec.Code != http.StatusNoContent || !cleared(rec) {
+		t.Fatalf("unknown cookie: status = %d", rec.Code)
+	}
+
+	rec = callSess(
+		t,
+		func(pgxmock.PgxPoolIface) {},
+		http.MethodPost,
+		url,
+		false,
+		false,
+	)
+	if rec.Code != http.StatusNoContent || !cleared(rec) {
+		t.Fatalf("no cookie: status = %d", rec.Code)
+	}
+}
+
+func TestMe(t *testing.T) {
+	rec := callSess(
+		t,
+		expectLookup,
+		http.MethodGet,
+		"/api/v1/auth/me",
+		false,
+		true,
+	)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	var got meResponse
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Role != "admin" || got.CSRFToken == nil ||
+		*got.CSRFToken != sessCSRF {
+		t.Fatalf("body = %s", rec.Body)
+	}
+}
+
+func TestListSessions(t *testing.T) {
+	rec := callSess(t, func(p pgxmock.PgxPoolIface) {
+		expectLookup(p)
+
+		now := time.Now()
+		p.ExpectQuery(listQ).WithArgs(pgxmock.AnyArg()).WillReturnRows(
+			pgxmock.NewRows([]string{"id", "created_at", "last_request_at", "ip", "user_agent"}).
+				AddRow(pg(curID), pgtype.Timestamptz{Time: now, Valid: true}, pgtype.Timestamptz{Time: now, Valid: true}, nil, "ua").
+				AddRow(pg(otherID), pgtype.Timestamptz{Time: now, Valid: true}, pgtype.Timestamptz{Time: now, Valid: true}, nil, "ua2"),
+		)
+	}, http.MethodGet, "/api/v1/auth/sessions", false, true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	var got struct {
+		Items []sessionInfo `json:"items"`
+		Total int           `json:"total"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Total != 2 || !got.Items[0].Current || got.Items[1].Current ||
+		got.Items[0].IP != nil {
+		t.Fatalf("body = %s", rec.Body)
+	}
+}
+
+func TestDeleteSession(t *testing.T) {
+	url := "/api/v1/auth/sessions/" + otherID.String()
+
+	rec := callSess(t, func(p pgxmock.PgxPoolIface) {
+		expectLookup(p)
+		p.ExpectBegin()
+		p.ExpectExec(delSessQ).WithArgs(pg(otherID), pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("DELETE", 1))
+		p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
+			WillReturnResult(pgxmock.NewResult("INSERT", 1))
+		p.ExpectCommit()
+	}, http.MethodDelete, url, true, true)
+	if rec.Code != http.StatusNoContent || cleared(rec) {
+		t.Fatalf("own: status = %d", rec.Code)
+	}
+
+	rec = callSess(t, func(p pgxmock.PgxPoolIface) {
+		expectLookup(p)
+		p.ExpectBegin()
+		p.ExpectExec(delSessQ).WithArgs(pg(otherID), pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("DELETE", 0))
+		p.ExpectCommit()
+	}, http.MethodDelete, url, true, true)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("foreign: status = %d", rec.Code)
+	}
+
+	rec = callSess(t, expectLookup, http.MethodDelete, url, false, true)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("no csrf: status = %d", rec.Code)
+	}
+
+	rec = callSess(t, expectLookup, http.MethodDelete,
+		"/api/v1/auth/sessions/"+strings.Repeat("x", 3), true, true)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("bad uuid: status = %d", rec.Code)
+	}
+}

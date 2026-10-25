@@ -14,6 +14,7 @@ sql:
       - "migrations/init.sql/011_query_options_secrets.sql"
       - "migrations/init.sql/012_audit_events.sql"
       - "migrations/init.sql/013_accounts.sql"
+      - "migrations/init.sql/014_sessions.sql"
     gen:
       go:
         package: "sqlcgen"

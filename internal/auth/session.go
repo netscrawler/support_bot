@@ -1,0 +1,233 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"support_bot/internal/audit"
+	"support_bot/internal/db/sqlcgen"
+	"support_bot/internal/store"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+const (
+	CookieName      = "sbot_session"
+	IdleTimeout     = 8 * time.Hour
+	AbsoluteTimeout = 7 * 24 * time.Hour
+
+	maxSessions   = 20
+	maxUserAgent  = 512
+	tokenByteSize = 32
+)
+
+func newToken() (string, error) {
+	b := make([]byte, tokenByteSize)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("read random: %w", err)
+	}
+
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// HashToken — sha256 без соли достаточен: токен случайный, 256 бит.
+func HashToken(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+
+	return h[:]
+}
+
+// SessionDB — пул: транзакции для Create, запросы без транзакции для Authenticate.
+type SessionDB interface {
+	sqlcgen.DBTX
+	Begin(context.Context) (pgx.Tx, error)
+}
+
+// Sessions создаёт серверные сессии и cookie для них.
+type Sessions struct {
+	pool   SessionDB
+	now    func() time.Time
+	secure bool
+}
+
+func NewSessions(pool SessionDB, cookieSecure bool) *Sessions {
+	return &Sessions{pool: pool, now: time.Now, secure: cookieSecure}
+}
+
+// Create открывает сессию в одной транзакции под блокировкой учётки. presented —
+// токен из присланной cookie: его сессия той же учётки заменяется новой.
+// Возвращает открытый токен (только для cookie) и CSRF-токен.
+func (s *Sessions) Create(
+	ctx context.Context,
+	acc Account,
+	presented string,
+	ip netip.Addr,
+	userAgent string,
+) (string, string, error) {
+	token, err := newToken()
+	if err != nil {
+		return "", "", err
+	}
+
+	csrf, err := newToken()
+	if err != nil {
+		return "", "", err
+	}
+
+	// Обрезка по байтам может разорвать руну — битый хвост отбрасываем.
+	if len(userAgent) > maxUserAgent {
+		userAgent = strings.ToValidUTF8(userAgent[:maxUserAgent], "")
+	}
+
+	now := s.now()
+	accID := pgtype.UUID{Bytes: acc.ID, Valid: true}
+	ts := func(t time.Time) pgtype.Timestamptz {
+		return pgtype.Timestamptz{Time: t, Valid: true}
+	}
+
+	if err := store.ExecTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockAccount(ctx, accID); err != nil {
+			return fmt.Errorf("lock account: %w", err)
+		}
+
+		if presented != "" {
+			if err := q.DeleteSessionByTokenForAccount(
+				ctx,
+				sqlcgen.DeleteSessionByTokenForAccountParams{
+					TokenHash: HashToken(presented), AccountID: accID,
+				},
+			); err != nil {
+				return fmt.Errorf("delete presented session: %w", err)
+			}
+		}
+
+		if err := q.DeleteExpiredSessions(
+			ctx,
+			sqlcgen.DeleteExpiredSessionsParams{
+				AccountID:     accID,
+				IdleBefore:    ts(now.Add(-IdleTimeout)),
+				CreatedBefore: ts(now.Add(-AbsoluteTimeout)),
+			},
+		); err != nil {
+			return fmt.Errorf("delete expired sessions: %w", err)
+		}
+
+		n, err := q.CountSessions(ctx, accID)
+		if err != nil {
+			return fmt.Errorf("count sessions: %w", err)
+		}
+
+		actx := audit.WithActor(ctx, audit.Actor{
+			ID: acc.ID, Login: acc.Login, IP: ip, Method: audit.MethodSession,
+		})
+
+		for ; n >= maxSessions; n-- {
+			old, err := q.DeleteOldestSession(ctx, accID)
+			if err != nil {
+				return fmt.Errorf("delete oldest session: %w", err)
+			}
+
+			if err := audit.Write(actx, q, audit.Event{
+				Action: "session.evict", ObjectType: "session",
+				ObjectKey: uuid.UUID(old.Bytes).String(),
+				Result:    audit.ResultSuccess,
+				Details:   map[string]any{"reason": "session_limit"},
+			}); err != nil {
+				return err
+			}
+		}
+
+		p := sqlcgen.CreateSessionParams{
+			ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, AccountID: accID,
+			TokenHash: HashToken(token), CsrfToken: csrf,
+			CreatedAt: ts(now), LastRequestAt: ts(now), UserAgent: userAgent,
+		}
+		if ip.IsValid() {
+			p.Ip = &ip
+		}
+
+		if err := q.CreateSession(ctx, p); err != nil {
+			return fmt.Errorf("create session: %w", err)
+		}
+
+		return nil
+	}); err != nil {
+		return "", "", err
+	}
+
+	return token, csrf, nil
+}
+
+// Cookie — сессионная cookie без Domain (host-only).
+func (s *Sessions) Cookie(token string) *http.Cookie {
+	//nolint:gosec // Secure задаётся конфигом (false только для http в разработке)
+	return &http.Cookie{
+		Name: CookieName, Value: token, Path: "/", HttpOnly: true,
+		Secure: s.secure, SameSite: http.SameSiteLaxMode,
+		MaxAge: int(AbsoluteTimeout.Seconds()),
+	}
+}
+
+// ClearCookie удаляет cookie у клиента.
+func (s *Sessions) ClearCookie() *http.Cookie {
+	c := s.Cookie("") //nolint:gosec // см. Cookie
+
+	c.MaxAge = -1
+
+	return c
+}
+
+// Delete удаляет сессию учётки и пишет аудит action в одной транзакции.
+// false — сессии нет или она чужая (аудит не пишется). Актор берётся из ctx.
+func (s *Sessions) Delete(
+	ctx context.Context,
+	accountID, sessionID uuid.UUID,
+	action string,
+) (bool, error) {
+	var deleted bool
+
+	err := store.ExecTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		n, err := q.DeleteSession(ctx, sqlcgen.DeleteSessionParams{
+			ID:        pgtype.UUID{Bytes: sessionID, Valid: true},
+			AccountID: pgtype.UUID{Bytes: accountID, Valid: true},
+		})
+		if err != nil {
+			return fmt.Errorf("delete session: %w", err)
+		}
+
+		if deleted = n == 1; !deleted {
+			return nil
+		}
+
+		return audit.Write(ctx, q, audit.Event{
+			Action: action, ObjectType: "session",
+			ObjectKey: sessionID.String(), Result: audit.ResultSuccess,
+		})
+	})
+
+	return deleted && err == nil, err
+}
+
+// List — сессии учётки, последние по активности первыми.
+func (s *Sessions) List(
+	ctx context.Context,
+	accountID uuid.UUID,
+) ([]sqlcgen.ListSessionsRow, error) {
+	rows, err := sqlcgen.New(s.pool).ListSessions(
+		ctx, pgtype.UUID{Bytes: accountID, Valid: true},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+
+	return rows, nil
+}

@@ -45,15 +45,18 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (p
 }
 
 const getAccountByLoginForUpdate = `-- name: GetAccountByLoginForUpdate :one
-select id, login, role, source, password_hash, must_change_password, failed_logins, locked_until, disabled
+select id, login, display_name, email, role, source, permissions, password_hash, must_change_password, failed_logins, locked_until, disabled
 from accounts where login = $1 for update
 `
 
 type GetAccountByLoginForUpdateRow struct {
 	ID                 pgtype.UUID
 	Login              string
+	DisplayName        string
+	Email              string
 	Role               string
 	Source             string
+	Permissions        []string
 	PasswordHash       *string
 	MustChangePassword bool
 	FailedLogins       int32
@@ -67,8 +70,11 @@ func (q *Queries) GetAccountByLoginForUpdate(ctx context.Context, login string) 
 	err := row.Scan(
 		&i.ID,
 		&i.Login,
+		&i.DisplayName,
+		&i.Email,
 		&i.Role,
 		&i.Source,
+		&i.Permissions,
 		&i.PasswordHash,
 		&i.MustChangePassword,
 		&i.FailedLogins,

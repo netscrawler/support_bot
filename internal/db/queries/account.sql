@@ -4,7 +4,7 @@ values ($1, $2, $3, $4, $5, $6, $7, $8)
 returning id;
 
 -- name: GetAccountByLoginForUpdate :one
-select id, login, role, source, password_hash, must_change_password, failed_logins, locked_until, disabled
+select id, login, display_name, email, role, source, permissions, password_hash, must_change_password, failed_logins, locked_until, disabled
 from accounts where login = $1 for update;
 
 -- name: RecordLoginFailure :exec

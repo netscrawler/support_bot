@@ -30,9 +30,10 @@ var ErrInvalidCredentials = errors.New("invalid credentials")
 
 // Account — результат успешного входа.
 type Account struct {
-	ID                 uuid.UUID
-	Login, Role        string
-	MustChangePassword bool
+	ID                                      uuid.UUID
+	Login, DisplayName, Email, Source, Role string
+	Permissions                             []string
+	MustChangePassword                      bool
 }
 
 // NormalizeLogin приводит введённый логин к виду, в котором он хранится.
@@ -144,7 +145,9 @@ func (l *Login) attempt(
 	}
 
 	acc = Account{
-		ID: row.ID.Bytes, Login: row.Login, Role: row.Role,
+		ID: row.ID.Bytes, Login: row.Login, DisplayName: row.DisplayName,
+		Email: row.Email, Source: row.Source, Role: row.Role,
+		Permissions:        row.Permissions,
 		MustChangePassword: row.MustChangePassword,
 	}
 

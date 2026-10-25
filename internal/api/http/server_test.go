@@ -36,9 +36,7 @@ func serve(
 		&Config{MaxBodyBytes: 1024},
 		&lk.Config{Enabled: enabled},
 		handlers.NewHandler(notFoundProvider{}, log),
-		handlers.NewAuthHandler(auth.NewLogin(nil), nil, 1024, log),
-		auth.NewRateLimiter(20, time.Minute),
-		nil,
+		testLK(log),
 		log,
 	)
 	rec := httptest.NewRecorder()
@@ -109,9 +107,7 @@ func TestServer_LoginRateLimited(t *testing.T) {
 		&Config{MaxBodyBytes: 1024},
 		&lk.Config{Enabled: true},
 		handlers.NewHandler(notFoundProvider{}, log),
-		handlers.NewAuthHandler(auth.NewLogin(nil), nil, 1024, log),
-		auth.NewRateLimiter(20, time.Minute),
-		nil,
+		testLK(log),
 		log,
 	)
 
@@ -133,5 +129,56 @@ func TestServer_LoginRateLimited(t *testing.T) {
 		if rec.Code != want {
 			t.Fatalf("request %d: status = %d, want %d", i, rec.Code, want)
 		}
+	}
+}
+
+func TestServer_LoginForeignOrigin(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	s := New(
+		&Config{MaxBodyBytes: 1024},
+		&lk.Config{Enabled: true, PublicOrigin: "https://lk.example.com/"},
+		handlers.NewHandler(notFoundProvider{}, log),
+		testLK(log),
+		log,
+	)
+	req := httptest.NewRequest(
+		http.MethodPost, "/api/v1/auth/login", http.NoBody,
+	)
+	req.Header.Set("Origin", "https://evil.example")
+
+	rec := httptest.NewRecorder()
+	s.srv.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d", rec.Code)
+	}
+}
+
+// testLK — зависимости ЛК без БД: хватает маршрутов, не доходящих до запросов.
+func testLK(log *slog.Logger) LKDeps {
+	s := auth.NewSessions(nil, false)
+
+	return LKDeps{
+		Auth: handlers.NewAuthHandler(
+			auth.NewLogin(nil),
+			s,
+			nil,
+			"",
+			1024,
+			log,
+		),
+		Sessions: s,
+		Limiter:  auth.NewRateLimiter(20, time.Minute),
+	}
+}
+
+func TestServer_MeWithoutCookie(t *testing.T) {
+	if rec := serve(
+		t,
+		true,
+		http.MethodGet,
+		"/api/v1/auth/me",
+	); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d", rec.Code)
 	}
 }

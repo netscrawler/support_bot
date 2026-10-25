@@ -239,6 +239,17 @@ type SentMessage struct {
 	ChType       string
 }
 
+type Session struct {
+	ID            pgtype.UUID
+	AccountID     pgtype.UUID
+	TokenHash     []byte
+	CsrfToken     string
+	CreatedAt     pgtype.Timestamptz
+	LastRequestAt pgtype.Timestamptz
+	Ip            *netip.Addr
+	UserAgent     string
+}
+
 type Template struct {
 	ID           int32
 	TemplateText *string
