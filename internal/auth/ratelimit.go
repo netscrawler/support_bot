@@ -14,7 +14,7 @@ import (
 // RateLimiter — скользящее окно по IP в памяти процесса.
 type RateLimiter struct {
 	mu     sync.Mutex
-	hits   map[netip.Addr][]time.Time
+	hits   map[netip.Prefix][]time.Time
 	limit  int
 	window time.Duration
 	now    func() time.Time
@@ -22,7 +22,7 @@ type RateLimiter struct {
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
-		hits:   make(map[netip.Addr][]time.Time),
+		hits:   make(map[netip.Prefix][]time.Time),
 		limit:  limit,
 		window: window,
 		now:    time.Now,
@@ -34,16 +34,24 @@ func (rl *RateLimiter) Allow(ip netip.Addr) (bool, time.Duration) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
+	// IPv6-клиенту обычно выдаётся /64, иначе он обходит лимит сменой адреса.
+	var key netip.Prefix
+
+	if ip.IsValid() {
+		ip = ip.Unmap()
+		key = netip.PrefixFrom(ip, min(ip.BitLen(), 64)).Masked()
+	}
+
 	now := rl.now()
-	hits := rl.fresh(rl.hits[ip], now)
+	hits := rl.fresh(rl.hits[key], now)
 
 	if len(hits) < rl.limit {
-		rl.hits[ip] = append(hits, now)
+		rl.hits[key] = append(hits, now)
 
 		return true, 0
 	}
 
-	rl.hits[ip] = hits
+	rl.hits[key] = hits
 
 	retry := (hits[0].Add(rl.window).Sub(now) + time.Second - 1).Truncate(
 		time.Second,

@@ -65,6 +65,61 @@ func TestRateLimiterCleanup(t *testing.T) {
 	}
 }
 
+func TestRateLimiterPrefix(t *testing.T) {
+	now := time.Unix(1000, 0)
+	rl := newTestLimiter(&now)
+
+	for i := range 20 {
+		a := netip.MustParseAddr("2001:db8:1:2::" + strconv.Itoa(i+1))
+		if ok, _ := rl.Allow(a); !ok {
+			t.Fatalf("v6 request %d denied", i+1)
+		}
+	}
+
+	if ok, _ := rl.Allow(netip.MustParseAddr("2001:db8:1:2::ff")); ok {
+		t.Fatal("21st address of the same /64 must be denied")
+	}
+
+	if ok, _ := rl.Allow(netip.MustParseAddr("2001:db8:1:3::1")); !ok {
+		t.Fatal("other /64 must be independent")
+	}
+
+	v4 := netip.MustParseAddr("203.0.113.5")
+	for i := range 20 {
+		// mapped и обычная форма — один ключ
+		a := v4
+		if i%2 == 1 {
+			a = netip.MustParseAddr("::ffff:203.0.113.5")
+		}
+
+		if ok, _ := rl.Allow(a); !ok {
+			t.Fatalf("v4 request %d denied", i+1)
+		}
+	}
+
+	if ok, _ := rl.Allow(v4); ok {
+		t.Fatal("21st v4 must be denied")
+	}
+
+	if ok, _ := rl.Allow(netip.MustParseAddr("203.0.113.6")); !ok {
+		t.Fatal("neighbour v4 must be independent")
+	}
+}
+
+func TestRateLimiterCleanupV6(t *testing.T) {
+	now := time.Unix(1000, 0)
+	rl := newTestLimiter(&now)
+	rl.Allow(netip.MustParseAddr("2001:db8:1:2::1"))
+
+	now = now.Add(2 * time.Minute)
+
+	rl.Cleanup()
+
+	if len(rl.hits) != 0 {
+		t.Fatal("stale v6 key must be removed")
+	}
+}
+
 func TestMiddleware(t *testing.T) {
 	now := time.Unix(1000, 0)
 	h := Middleware(
