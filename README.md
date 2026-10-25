@@ -110,6 +110,16 @@ Support TgBot — сервис для автоматической генера�
 ./sbot ctl script save -config config.yaml -script plugin.lua
 ```
 
+### Первый администратор ЛК
+
+Пароль читается из stdin (в терминале — интерактивно, с повтором, без эха); длина 12–128 символов. При первом входе
+пароль нужно сменить.
+
+```bash
+echo -n 'длинный-пароль-12+' | ./sbot ctl user create --login admin --role admin -config config.yaml
+./sbot ctl user create --login ivanov --role editor --name "Иван Иванов" --email i@example.com -config config.yaml
+```
+
 ## Telegram-бот
 
 Бот поддерживает разделение ролей (admin, user) и следующие команды:

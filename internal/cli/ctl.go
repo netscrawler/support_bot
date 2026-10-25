@@ -31,7 +31,7 @@ func Ctl() {
 		fmt.Fprintf(os.Stderr, "Usage: %s ctl <command> [args]\n", os.Args[0])
 		fmt.Fprintf(
 			os.Stderr,
-			"Commands: export, create, apply, validate, script, link, secret\n",
+			"Commands: export, create, apply, validate, script, link, secret, user\n",
 		)
 
 		return
@@ -54,6 +54,8 @@ func Ctl() {
 		err = linkCtl(os.Args[3:])
 	case "secret":
 		err = secretCtl(os.Args[3:])
+	case "user":
+		err = userCtl(os.Args[3:])
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown ctl command: %s\n", os.Args[2])
 		os.Exit(1)

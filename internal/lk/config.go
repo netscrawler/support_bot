@@ -9,10 +9,10 @@ import (
 )
 
 type Config struct {
-	Enabled        bool     `comment:"Включает маршруты /api/v1/auth и /api/v1/lk; меняется только с рестартом."                                                                             env:"LK_ENABLED"         env-default:"false"    yaml:"enabled"`
-	PublicOrigin   string   `comment:"Внешний адрес ЛК: схема, хост и порт без пути (https://lk.example.com); нужен для проверки Origin."                                                    env:"LK_PUBLIC_ORIGIN"   yaml:"public_origin"`
-	TrustedProxies []string `comment:"CIDR обратных прокси, которым доверяем X-Forwarded-For; по умолчанию пусто."                                                                           env:"LK_TRUSTED_PROXIES" yaml:"trusted_proxies"`
-	CookieSecure   bool     `comment:"Флаг Secure у cookie сессии; false — только для локальной разработки по http."                                                                         env:"LK_COOKIE_SECURE"   env-default:"true"     yaml:"cookie_secure"`
+	Enabled        bool     `comment:"Включает маршруты /api/v1/auth и /api/v1/lk; меняется только с рестартом."                                                                                  env:"LK_ENABLED"         env-default:"false"    yaml:"enabled"`
+	PublicOrigin   string   `comment:"Внешний адрес ЛК: схема, хост и порт без пути (https://lk.example.com); нужен для проверки Origin."                                                         env:"LK_PUBLIC_ORIGIN"   yaml:"public_origin"`
+	TrustedProxies []string `comment:"CIDR обратных прокси, которым доверяем X-Forwarded-For (Forwarded не читается); по умолчанию пусто."                                                        env:"LK_TRUSTED_PROXIES" yaml:"trusted_proxies"`
+	CookieSecure   bool     `comment:"Флаг Secure у cookie сессии; false — только для локальной разработки по http."                                                                              env:"LK_COOKIE_SECURE"   env-default:"true"     yaml:"cookie_secure"`
 }
 
 // Validate проверяет секцию только при enabled: true.

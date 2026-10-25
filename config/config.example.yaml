@@ -235,7 +235,7 @@ lk:
     enabled: false
     # Внешний адрес ЛК: схема, хост и порт без пути (https://lk.example.com); нужен для проверки Origin.
     public_origin: ""
-    # CIDR обратных прокси, которым доверяем X-Forwarded-For; по умолчанию пусто.
+    # CIDR обратных прокси, которым доверяем X-Forwarded-For (Forwarded не читается); по умолчанию пусто.
     trusted_proxies: []
     # Флаг Secure у cookie сессии; false — только для локальной разработки по http.
     cookie_secure: true

@@ -55,6 +55,24 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type Account struct {
+	ID                 pgtype.UUID
+	Login              string
+	DisplayName        string
+	Email              string
+	Source             string
+	Role               string
+	Permissions        []string
+	PasswordHash       *string
+	MustChangePassword bool
+	FailedLogins       int32
+	LockedUntil        pgtype.Timestamptz
+	Disabled           bool
+	LastLoginAt        pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	Revision           int64
+}
+
 type AuditEvent struct {
 	ID         int64
 	CreatedAt  pgtype.Timestamptz

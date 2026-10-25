@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"support_bot/internal/api/http/handlers"
+	"support_bot/internal/auth"
 	"support_bot/internal/lk"
 	"support_bot/internal/models"
 )
@@ -34,6 +36,9 @@ func serve(
 		&Config{MaxBodyBytes: 1024},
 		&lk.Config{Enabled: enabled},
 		handlers.NewHandler(notFoundProvider{}, log),
+		handlers.NewAuthHandler(auth.NewLogin(nil), nil, 1024, log),
+		auth.NewRateLimiter(20, time.Minute),
+		nil,
 		log,
 	)
 	rec := httptest.NewRecorder()
@@ -60,6 +65,7 @@ func TestServer_NotFoundJSON(t *testing.T) {
 			"/api/v1/public/report/3f0c1c2e-8f55-4c1e-9a3b-0d6a1f1f2b3c", false,
 		},
 		{"lk enabled", true, http.MethodGet, "/api/v1/lk/nope", true},
+		{"login disabled", false, http.MethodPost, "/api/v1/auth/login", true},
 		{"auth enabled post", true, http.MethodPost, "/api/v1/auth/x", true},
 	}
 
@@ -94,5 +100,38 @@ func TestServer_NotFoundJSON(t *testing.T) {
 				t.Fatalf("no-store = %v", noStore)
 			}
 		})
+	}
+}
+
+func TestServer_LoginRateLimited(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	s := New(
+		&Config{MaxBodyBytes: 1024},
+		&lk.Config{Enabled: true},
+		handlers.NewHandler(notFoundProvider{}, log),
+		handlers.NewAuthHandler(auth.NewLogin(nil), nil, 1024, log),
+		auth.NewRateLimiter(20, time.Minute),
+		nil,
+		log,
+	)
+
+	for i := 1; i <= 21; i++ {
+		req := httptest.NewRequest(
+			http.MethodPost, "/api/v1/auth/login", http.NoBody,
+		)
+
+		req.RemoteAddr = "192.0.2.1:1234"
+
+		rec := httptest.NewRecorder()
+		s.srv.Handler.ServeHTTP(rec, req)
+
+		want := http.StatusBadRequest // пустое тело: лимитер пропустил
+		if i == 21 {
+			want = http.StatusTooManyRequests
+		}
+
+		if rec.Code != want {
+			t.Fatalf("request %d: status = %d, want %d", i, rec.Code, want)
+		}
 	}
 }

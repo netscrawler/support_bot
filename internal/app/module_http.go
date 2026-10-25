@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net/netip"
+	"time"
 
 	apihttp "support_bot/internal/api/http"
 	apihandlers "support_bot/internal/api/http/handlers"
+	"support_bot/internal/auth"
 	"support_bot/internal/config"
 	"support_bot/internal/metrics"
 	"support_bot/internal/postgres"
@@ -16,7 +20,7 @@ import (
 
 var httpModule = fx.Module(
 	"http",
-	fx.Provide(newReportHandler, newHTTPServer, newMetricsServer),
+	fx.Provide(newReportHandler, newAuthDeps, newHTTPServer, newMetricsServer),
 )
 
 func newReportHandler(
@@ -26,13 +30,62 @@ func newReportHandler(
 	return apihandlers.NewHandler(reportGenSvc, log)
 }
 
+type authDeps struct {
+	fx.Out
+
+	Handler *apihandlers.AuthHandler
+	Limiter *auth.RateLimiter
+	Trusted []netip.Prefix
+}
+
+func newAuthDeps(
+	cfg *config.Config,
+	db *postgres.DB,
+	log *slog.Logger,
+	lc fx.Lifecycle,
+) (authDeps, error) {
+	trusted, err := auth.ParseTrusted(cfg.LK.TrustedProxies)
+	if err != nil {
+		return authDeps{}, fmt.Errorf("parse trusted proxies: %w", err)
+	}
+
+	rl := auth.NewRateLimiter(20, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go rl.Run(ctx)
+
+			return nil
+		},
+		OnStop: func(context.Context) error {
+			cancel()
+
+			return nil
+		},
+	})
+
+	return authDeps{
+		Handler: apihandlers.NewAuthHandler(
+			auth.NewLogin(db.GetConn()), trusted, cfg.HTTP.MaxBodyBytes, log,
+		),
+		Limiter: rl,
+		Trusted: trusted,
+	}, nil
+}
+
 func newHTTPServer(
 	cfg *config.Config,
 	reportHandler *apihandlers.Handler,
+	authHandler *apihandlers.AuthHandler,
+	rl *auth.RateLimiter,
+	trusted []netip.Prefix,
 	log *slog.Logger,
 	lc fx.Lifecycle,
 ) *apihttp.Server {
-	httpSrv := apihttp.New(&cfg.HTTP, &cfg.LK, reportHandler, log)
+	httpSrv := apihttp.New(
+		&cfg.HTTP, &cfg.LK, reportHandler, authHandler, rl, trusted, log,
+	)
 
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {

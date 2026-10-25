@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	openapi "support_bot/docs/lk"
 	"support_bot/internal/api/http/handlers"
+	"support_bot/internal/auth"
 	"support_bot/internal/lk"
 
 	"gopkg.in/yaml.v3"
@@ -74,6 +76,9 @@ func TestOpenAPI_MatchesRoutes(t *testing.T) {
 		&Config{MaxBodyBytes: 1024},
 		&lk.Config{Enabled: true},
 		handlers.NewHandler(notFoundProvider{}, log),
+		handlers.NewAuthHandler(auth.NewLogin(nil), nil, 1024, log),
+		auth.NewRateLimiter(20, time.Minute),
+		nil,
 		log,
 	)
 

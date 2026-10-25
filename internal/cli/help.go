@@ -140,7 +140,11 @@ func Help() {
 	)
 	fmt.Fprintf(
 		os.Stderr,
-		"                         delete -config <путь> -name <имя>  Удалить секрет\n\n",
+		"                         delete -config <путь> -name <имя>  Удалить секрет\n",
+	)
+	fmt.Fprintf(
+		os.Stderr,
+		"               user      Учётки ЛК: create --login --role (пароль из stdin, смена при первом входе)\n\n",
 	)
 
 	fmt.Fprintf(

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 
 	openapi "support_bot/docs/lk"
 	"support_bot/internal/api/http/handlers"
 	"support_bot/internal/api/http/middlewares"
+	"support_bot/internal/auth"
 	"support_bot/internal/lk"
 	"support_bot/internal/pkg/httplib"
 )
@@ -23,8 +25,11 @@ type Server struct {
 
 func New(
 	cfg *Config,
-	_ *lk.Config, // lk.enabled включит маршруты auth/lk (появятся с L1.3)
+	lkCfg *lk.Config,
 	reportHandler *handlers.Handler,
+	authHandler *handlers.AuthHandler,
+	rl *auth.RateLimiter,
+	trusted []netip.Prefix,
 	log *slog.Logger,
 ) *Server {
 	router := httplib.NewRouter()
@@ -66,6 +71,14 @@ func New(
 		router.Group(prefix, func(r *httplib.Router) {
 			r.Use(mw.NoStore)
 			r.HandleFunc("", "/", notFound)
+		})
+	}
+
+	if lkCfg.Enabled {
+		router.Group("/api/v1/auth", func(r *httplib.Router) {
+			// Лимитер стоит до разбора тела.
+			r.Use(mw.NoStore, auth.Middleware(rl, trusted))
+			r.Post("/login", authHandler.Login)
 		})
 	}
 
