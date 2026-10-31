@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
 
 	"support_bot/internal/audit"
@@ -25,11 +26,12 @@ const (
 
 // Principal — аутентифицированная учётка запроса.
 type Principal struct {
-	SessionID, AccountID                    uuid.UUID
+	SessionID, TokenID, AccountID           uuid.UUID
 	Login, DisplayName, Email, Source, Role string
 	Permissions                             []string
 	MustChangePassword                      bool
 	CSRFToken                               string
+	Method                                  audit.Method // session | token
 }
 
 type principalKey struct{}
@@ -93,6 +95,7 @@ func (s *Sessions) Lookup(
 	}
 
 	return Principal{
+		Method:             audit.MethodSession,
 		SessionID:          row.ID.Bytes,
 		AccountID:          row.AccountID.Bytes,
 		Login:              row.Login,
@@ -114,11 +117,23 @@ func WithSession(
 ) context.Context {
 	return audit.WithActor(WithPrincipal(r.Context(), p), audit.Actor{
 		ID: p.AccountID, Login: p.Login, IP: ClientIP(r, trusted),
-		Method: audit.MethodSession,
+		Method: p.Method,
 	})
 }
 
-// Authenticate пускает запрос с действующей сессией и кладёт в контекст Principal и audit.Actor.
+var errAmbiguousAuth = httplib.NewHTTPError(
+	http.StatusBadRequest, "ambiguous_auth",
+	"use either session cookie or bearer token",
+)
+
+// bearerToken достаёт токен из "Authorization: Bearer <token>"; схема без учёта регистра.
+func bearerToken(h string) (string, bool) {
+	scheme, tok, ok := strings.Cut(h, " ")
+
+	return tok, ok && strings.EqualFold(scheme, "Bearer") && tok != ""
+}
+
+// Authenticate пускает запрос с действующей сессией или API-токеном и кладёт в контекст Principal и audit.Actor.
 func (s *Sessions) Authenticate(
 	trusted []netip.Prefix,
 	log *slog.Logger,
@@ -126,7 +141,21 @@ func (s *Sessions) Authenticate(
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c, err := r.Cookie(CookieName)
-			if err != nil || c.Value == "" {
+			hasCookie := err == nil && c.Value != ""
+
+			if h := r.Header.Get("Authorization"); h != "" {
+				if hasCookie {
+					errAmbiguousAuth.WriteCtx(w, r)
+
+					return
+				}
+
+				s.authToken(w, r, h, trusted, log, next)
+
+				return
+			}
+
+			if !hasCookie {
 				httplib.ErrUnauthorized.WriteCtx(w, r)
 
 				return
@@ -153,4 +182,41 @@ func (s *Sessions) Authenticate(
 			next.ServeHTTP(w, r.WithContext(WithSession(r, p, trusted)))
 		})
 	}
+}
+
+// authToken — ветка Authenticate для заголовка Authorization (значение токена не логируется).
+func (s *Sessions) authToken(
+	w http.ResponseWriter,
+	r *http.Request,
+	header string,
+	trusted []netip.Prefix,
+	log *slog.Logger,
+	next http.Handler,
+) {
+	tok, ok := bearerToken(header)
+	if !ok {
+		httplib.ErrUnauthorized.WriteCtx(w, r)
+
+		return
+	}
+
+	p, ok, err := s.LookupToken(r.Context(), tok)
+	if err != nil {
+		log.ErrorContext(
+			r.Context(),
+			"lookup api token",
+			slog.Any("error", err),
+		)
+		httplib.ErrInternal.WriteCtx(w, r)
+
+		return
+	}
+
+	if !ok {
+		httplib.ErrUnauthorized.WriteCtx(w, r)
+
+		return
+	}
+
+	next.ServeHTTP(w, r.WithContext(WithSession(r, p, trusted)))
 }

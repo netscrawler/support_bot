@@ -266,3 +266,48 @@ func TestDeleteSession(t *testing.T) {
 		t.Fatalf("bad uuid: status = %d", rec.Code)
 	}
 }
+
+func TestMe_Token(t *testing.T) {
+	const tok = "lk_secret"
+
+	p, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(p.Close)
+
+	id := pg(curID)
+	p.ExpectQuery("from api_tokens t join accounts a").
+		WithArgs(auth.HashToken(tok)).
+		WillReturnRows(pgxmock.NewRows([]string{
+			"id", "account_id", "expires_at", "last_used_at", "revoked_at",
+			"login", "display_name", "email", "source", "role", "permissions",
+			"disabled", "must_change_password",
+		}).AddRow(
+			id, id, time.Now().Add(time.Hour), time.Now(), pgtype.Timestamptz{},
+			"ivanov", "Ivan", "i@x.io", "local", "admin", []string{}, false, false,
+		),
+		)
+
+	s := auth.NewSessions(p, true)
+	h := NewAuthHandler(
+		auth.NewLogin(p),
+		s,
+		nil,
+		"",
+		1024,
+		slog.New(slog.DiscardHandler),
+	)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", http.NoBody)
+	req.Header.Set("Authorization", "Bearer "+tok)
+
+	rec := httptest.NewRecorder()
+	s.Authenticate(nil, slog.New(slog.DiscardHandler))(http.HandlerFunc(h.Me)).
+		ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"csrf_token":null`) {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+}

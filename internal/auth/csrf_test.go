@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"support_bot/internal/audit"
 )
 
 func TestCSRF(t *testing.T) {
@@ -60,6 +62,21 @@ func TestCSRF(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("token skips csrf", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/x", http.NoBody)
+
+		req = req.WithContext(
+			WithPrincipal(req.Context(), Principal{Method: audit.MethodToken}),
+		)
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d", rec.Code)
+		}
+	})
 
 	t.Run("no principal", func(t *testing.T) {
 		rec := httptest.NewRecorder()

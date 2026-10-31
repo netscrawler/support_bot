@@ -9,6 +9,7 @@ import (
 
 	openapi "support_bot/docs/lk"
 	"support_bot/internal/api/http/handlers"
+	"support_bot/internal/auth"
 	"support_bot/internal/lk"
 
 	"gopkg.in/yaml.v3"
@@ -136,5 +137,28 @@ func TestOpenAPI_Served(t *testing.T) {
 
 	if !strings.HasPrefix(rec.Body.String(), "openapi: 3.1") {
 		t.Fatalf("body = %q", rec.Body.String()[:20])
+	}
+}
+
+// Таблица операций, запрещённых API-токену, не должна разъезжаться с маршрутами.
+func TestSessionOnly_MatchesRoutes(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	s := New(
+		&Config{MaxBodyBytes: 1024},
+		&lk.Config{Enabled: true},
+		handlers.NewHandler(notFoundProvider{}, log),
+		testLK(log),
+		log,
+	)
+
+	registered := map[string]bool{}
+	for _, r := range s.Router().Routes() {
+		registered[r.Method+" "+r.Pattern] = true
+	}
+
+	for _, p := range auth.SessionOnly {
+		if !registered[p] {
+			t.Errorf("SessionOnly pattern %q is not a registered route", p)
+		}
 	}
 }

@@ -73,6 +73,18 @@ type Account struct {
 	Revision           int64
 }
 
+type ApiToken struct {
+	ID         pgtype.UUID
+	AccountID  pgtype.UUID
+	Name       string
+	TokenHash  []byte
+	Prefix     string
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID         int64
 	CreatedAt  pgtype.Timestamptz

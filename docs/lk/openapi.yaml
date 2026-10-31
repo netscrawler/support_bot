@@ -154,6 +154,8 @@ paths:
                           $ref: "#/components/schemas/SessionInfo"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/Internal"
   /api/v1/auth/sessions/{session_id}:
@@ -181,12 +183,105 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/Internal"
+  /api/v1/auth/tokens:
+    get:
+      summary: Действующие API-токены текущей учётки
+      description: Значение токена не возвращается, только префикс.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Токены, новые первыми
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/APIToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+    post:
+      summary: Выпустить API-токен
+      description: >-
+        Только по сессии (по Bearer 403 session_required). Не более 20
+        действующих токенов на учётку (409 credential_limit). Запрос не
+        идемпотентен: при потере ответа повтор выпустит второй токен.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTokenRequest"
+      responses:
+        "201":
+          description: Токен выпущен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedToken"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/auth/tokens/{token_id}:
+    delete:
+      summary: Отозвать API-токен
+      description: >-
+        Повторный отзыв даёт 204. Чужой или неизвестный токен даёт 404.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - name: token_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Токен отозван
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
 components:
   securitySchemes:
     cookieAuth:
       type: apiKey
       in: cookie
       name: sbot_session
+    bearerAuth:
+      type: http
+      scheme: bearer
     csrfToken:
       type: apiKey
       in: header
@@ -265,6 +360,9 @@ components:
         - rate_limited
         - csrf_failed
         - unsupported_auth_method
+        - session_required
+        - credential_limit
+        - validation_failed
     Me:
       type: object
       required:
@@ -373,6 +471,53 @@ components:
         current:
           type: boolean
           description: Сессия, из которой сделан запрос
+    APIToken:
+      type: object
+      required: [id, name, prefix, created_at, expires_at, last_used_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+          description: Первые 11 символов значения токена
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [string, "null"]
+          format: date-time
+    CreateTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        ttl_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+          default: 90
+    CreatedToken:
+      allOf:
+        - $ref: "#/components/schemas/APIToken"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: >-
+                Значение токена показывается один раз и нигде не хранится.
+                Клиент не должен слепо повторять запрос при потере ответа:
+                повтор выпустит второй токен.
     PageEnvelope:
       type: object
       description: Конверт списка; конкретные списки уточняют items через allOf.
@@ -408,7 +553,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Forbidden:
-      description: Запрещено (csrf_failed — чужой Origin или неверный CSRF-токен)
+      description: Запрещено (csrf_failed — чужой Origin или неверный CSRF-токен; session_required — операция недоступна API-токену)
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"
@@ -483,6 +628,15 @@ components:
           $ref: "#/components/headers/XRequestID"
         ETag:
           $ref: "#/components/headers/ETag"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnprocessableEntity:
+      description: Ошибка валидации (validation_failed, поля в fields)
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestID"
       content:
         application/json:
           schema:

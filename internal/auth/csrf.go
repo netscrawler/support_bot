@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"support_bot/internal/audit"
 	"support_bot/internal/pkg/httplib"
 )
 
@@ -37,6 +38,10 @@ func CheckOrigin(publicOrigin string) func(http.Handler) http.Handler {
 
 // CheckCSRF проверяет, что X-CSRF-Token совпадает с токеном сессии, Origin пуст или публичный.
 func CheckCSRF(r *http.Request, p Principal, publicOrigin string) bool {
+	if p.Method == audit.MethodToken {
+		return true // токен в заголовке не отправляется браузером сам — CSRF неприменим
+	}
+
 	h := r.Header.Get("X-Csrf-Token")
 
 	return h != "" && originOK(r, publicOrigin) &&

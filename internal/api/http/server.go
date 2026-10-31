@@ -99,11 +99,15 @@ func New(
 			r.Group("", func(r *httplib.Router) {
 				r.Use(
 					lkDeps.Sessions.Authenticate(lkDeps.Trusted, log),
+					auth.RequireSession,
 					auth.CSRF(lkCfg.PublicOrigin),
 				)
 				r.Get("/me", lkDeps.Auth.Me)
 				r.Get("/sessions", lkDeps.Auth.ListSessions)
 				r.Delete("/sessions/{session_id}", lkDeps.Auth.DeleteSession)
+				r.Get("/tokens", lkDeps.Auth.ListTokens)
+				r.Post("/tokens", lkDeps.Auth.CreateToken)
+				r.Delete("/tokens/{token_id}", lkDeps.Auth.RevokeToken)
 			})
 		})
 	}

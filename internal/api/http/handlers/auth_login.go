@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 
+	"support_bot/internal/audit"
 	"support_bot/internal/auth"
 	"support_bot/internal/pkg/httplib"
 )
@@ -59,11 +60,17 @@ type meResponse struct {
 }
 
 func newMeResponse(p auth.Principal) meResponse {
+	var csrf *string
+
+	if p.Method != audit.MethodToken {
+		csrf = &p.CSRFToken
+	}
+
 	return meResponse{
 		ID: p.AccountID.String(), Login: p.Login, DisplayName: p.DisplayName,
 		Email: p.Email, Source: p.Source, Role: p.Role,
 		Permissions: p.Permissions, Groups: []string{},
-		CSRFToken: &p.CSRFToken, MustChangePassword: p.MustChangePassword,
+		CSRFToken: csrf, MustChangePassword: p.MustChangePassword,
 	}
 }
 

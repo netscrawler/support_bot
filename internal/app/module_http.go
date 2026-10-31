@@ -51,11 +51,13 @@ func newAuthDeps(
 	}
 
 	rl := auth.NewRateLimiter(20, time.Minute)
+	sessions := auth.NewSessions(db.GetConn(), cfg.LK.CookieSecure)
 	ctx, cancel := context.WithCancel(context.Background())
 
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			go rl.Run(ctx)
+			go sessions.RunTokenCleanup(ctx, log)
 
 			return nil
 		},
@@ -65,8 +67,6 @@ func newAuthDeps(
 			return nil
 		},
 	})
-
-	sessions := auth.NewSessions(db.GetConn(), cfg.LK.CookieSecure)
 
 	return authDeps{
 		Handler: apihandlers.NewAuthHandler(

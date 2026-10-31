@@ -15,6 +15,7 @@ sql:
       - "migrations/init.sql/012_audit_events.sql"
       - "migrations/init.sql/013_accounts.sql"
       - "migrations/init.sql/014_sessions.sql"
+      - "migrations/init.sql/015_api_tokens.sql"
     gen:
       go:
         package: "sqlcgen"
