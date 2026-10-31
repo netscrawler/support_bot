@@ -9,11 +9,13 @@ import (
 )
 
 // SessionOnly — операции, запрещённые API-токену (шаблоны ServeMux "METHOD /path").
-// Сюда же добавляются создание токенов, смена/сброс пароля и привязка Telegram.
+// Сюда же добавится привязка Telegram.
 var SessionOnly = []string{
 	"POST /api/v1/auth/tokens",
 	"GET /api/v1/auth/sessions",
 	"DELETE /api/v1/auth/sessions/{session_id}",
+	"POST /api/v1/auth/password",
+	"POST /api/v1/lk/users/{user_id}/reset-password",
 }
 
 // ErrSessionRequired — ответ API-токену на операцию из SessionOnly.

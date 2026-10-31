@@ -1,0 +1,376 @@
+package auth
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"support_bot/internal/audit"
+	"support_bot/internal/models"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pashagolub/pgxmock/v4"
+)
+
+const (
+	newPW        = "BrandNewPassword-1!"
+	getByIDSQL   = "select id, login"
+	chgPwSQL     = "must_change_password = false"
+	resetPwSQL   = "must_change_password = true, failed_logins = 0"
+	delSessSQL   = "delete from sessions where account_id"
+	revokeAllSQL = "update api_tokens set revoked_at"
+)
+
+var (
+	pwID     = uuid.MustParse("00000000-0000-0000-0000-00000000c0de")
+	pwTarget = uuid.MustParse("00000000-0000-0000-0000-00000000ffee")
+	pwAdmin  = uuid.MustParse("00000000-0000-0000-0000-00000000a000")
+)
+
+// details сверяет детали события аудита как JSON-объект: порядок ключей у
+// encoding/json/v2 для map не определён, сравниваются значения счётчиков.
+type details map[string]any
+
+func (d details) Match(v any) bool {
+	b, ok := v.([]byte)
+	if !ok {
+		return false
+	}
+
+	var got map[string]any
+
+	if err := json.Unmarshal(b, &got); err != nil || len(got) != len(d) {
+		return false
+	}
+
+	for k, want := range d {
+		if fmt.Sprint(got[k]) != fmt.Sprint(want) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// accByID возвращает строку GetAccountByIDForUpdate: порядок колонок —
+// как в сгенерированном Scan.
+func accByID(
+	id uuid.UUID,
+	login, source string,
+	hash *string,
+	failed int32,
+	locked pgtype.Timestamptz,
+) *pgxmock.Rows {
+	return pgxmock.NewRows([]string{
+		"id", "login", "display_name", "email", "role", "source",
+		"permissions", "password_hash", "must_change_password",
+		"failed_logins", "locked_until", "disabled",
+	}).AddRow(
+		pgID(id), login, "Ivan", "i@x.io", "admin", source, []string{},
+		hash, false, failed, locked, false,
+	)
+}
+
+// expectGetByID ожидает чтение учётки по id после блокировки.
+func expectGetByID(pool pgxmock.PgxPoolIface, row *pgxmock.Rows) {
+	pool.ExpectQuery(getByIDSQL).WithArgs(pgxmock.AnyArg()).WillReturnRows(row)
+}
+
+// expectRevokeAll ожидает отзыв сессий и API-токенов учётки.
+func expectRevokeAll(pool pgxmock.PgxPoolIface, sessions, tokens int64) {
+	pool.ExpectExec(delSessSQL).WithArgs(pgxmock.AnyArg()).
+		WillReturnResult(pgxmock.NewResult("DELETE", sessions))
+	pool.ExpectExec(revokeAllSQL).WithArgs(pgxmock.AnyArg(), ts(0)).
+		WillReturnResult(pgxmock.NewResult("UPDATE", tokens))
+}
+
+func TestChangePassword(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	expectPrelude(pool, pwID)
+	expectGetByID(
+		pool,
+		accByID(pwID, "ivanov", "local", &testHash, 0, pgtype.Timestamptz{}),
+	)
+
+	var hash capture
+
+	pool.ExpectExec(chgPwSQL).WithArgs(pgID(pwID), &hash).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	expectRevokeAll(pool, 3, 2)
+	pool.ExpectExec(auditSQL).WithArgs(
+		pgID(pwID), "ivanov", &testIP, "session", "password.change", "account",
+		"ivanov", "success",
+		details{"api_tokens": 2, "link_codes": 0, "sessions": 3}, "",
+	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	pool.ExpectExec(insertSQL).WithArgs(
+		pgxmock.AnyArg(), pgID(pwID), pgxmock.AnyArg(), pgxmock.AnyArg(),
+		ts(0), ts(0), &testIP, "Mozilla",
+	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	pool.ExpectCommit()
+
+	acc, token, csrf, err := s.ChangePassword(
+		t.Context(), pwID, testPW, newPW, testIP, "Mozilla",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	if acc.ID != pwID || acc.Login != "ivanov" || acc.MustChangePassword {
+		t.Fatalf("acc = %+v", acc)
+	}
+
+	if len(token) != 43 || len(csrf) != 43 || token == csrf {
+		t.Fatalf("token=%q csrf=%q", token, csrf)
+	}
+
+	got := *hash.args[0].(*string)
+	if got == testHash || !CheckPassword(got, newPW) {
+		t.Fatal("password_hash is not argon2id(new password)")
+	}
+}
+
+func TestChangePassword_WrongCurrent(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	expectPrelude(pool, pwID)
+	expectGetByID(
+		pool,
+		accByID(pwID, "ivanov", "local", &testHash, 0, pgtype.Timestamptz{}),
+	)
+	pool.ExpectRollback()
+
+	_, _, _, err := s.ChangePassword(
+		t.Context(), pwID, "WrongCurrent-123!", newPW, testIP, "",
+	)
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("err = %v", err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChangePassword_NotLocal(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	expectPrelude(pool, pwID)
+	expectGetByID(
+		pool, accByID(pwID, "ivanov", "ldap", nil, 0, pgtype.Timestamptz{}),
+	)
+	pool.ExpectRollback()
+
+	_, _, _, err := s.ChangePassword(
+		t.Context(),
+		pwID,
+		testPW,
+		newPW,
+		testIP,
+		"",
+	)
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("err = %v", err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChangePassword_InvalidNew(t *testing.T) {
+	s, _ := newSessions(t, true)
+
+	// Новый пароль проверяется до транзакции: в БД не должно уйти ничего.
+	_, _, _, err := s.ChangePassword(
+		t.Context(),
+		pwID,
+		testPW,
+		"короткий",
+		testIP,
+		"",
+	)
+	if !errors.Is(err, ErrPasswordTooShort) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// codesStub запоминает учётку отзыва кодов привязки.
+type codesStub struct {
+	id uuid.UUID
+	n  int
+}
+
+func (c *codesStub) RevokeAccountCodes(
+	_ context.Context,
+	accountID uuid.UUID,
+) (int, error) {
+	c.id = accountID
+
+	return c.n, nil
+}
+
+func TestChangePassword_RevokesLinkCodes(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	codes := &codesStub{n: 1}
+
+	s.LinkCodes = codes
+
+	expectPrelude(pool, pwID)
+	expectGetByID(
+		pool,
+		accByID(pwID, "ivanov", "local", &testHash, 0, pgtype.Timestamptz{}),
+	)
+
+	pool.ExpectExec(chgPwSQL).WithArgs(pgID(pwID), pgxmock.AnyArg()).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	expectRevokeAll(pool, 2, 0)
+	pool.ExpectExec(auditSQL).WithArgs(
+		pgID(pwID), "ivanov", &testIP, "session", "password.change", "account",
+		"ivanov", "success",
+		details{"api_tokens": 0, "link_codes": 1, "sessions": 2}, "",
+	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	pool.ExpectExec(insertSQL).WithArgs(
+		pgxmock.AnyArg(), pgID(pwID), pgxmock.AnyArg(), pgxmock.AnyArg(),
+		ts(0), ts(0), pgxmock.AnyArg(), pgxmock.AnyArg(),
+	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	pool.ExpectCommit()
+
+	if _, _, _, err := s.ChangePassword(
+		t.Context(), pwID, testPW, newPW, testIP, "",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	if codes.id != pwID {
+		t.Fatalf("link codes revoked for %s", codes.id)
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	expectPrelude(pool, pwTarget)
+	// Заблокированная учётка: сброс снимает блокировку.
+	expectGetByID(
+		pool,
+		accByID(pwTarget, "target", "local", &testHash, 3, ts(time.Hour)),
+	)
+
+	var hash capture
+
+	pool.ExpectExec(resetPwSQL).WithArgs(pgID(pwTarget), &hash).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	expectRevokeAll(pool, 1, 1)
+	pool.ExpectExec(auditSQL).WithArgs(
+		pgID(pwAdmin), "admin", &testIP, "session", "password.reset", "account",
+		"target", "success",
+		details{"api_tokens": 1, "link_codes": 0, "sessions": 1}, "",
+	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	pool.ExpectCommit()
+
+	ctx := audit.WithActor(t.Context(), audit.Actor{
+		ID: pwAdmin, Login: "admin", IP: testIP, Method: audit.MethodSession,
+	})
+
+	if err := s.ResetPassword(ctx, pwTarget, newPW); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := *hash.args[0].(*string)
+	if got == testHash || !CheckPassword(got, newPW) {
+		t.Fatal("password_hash is not argon2id(new password)")
+	}
+}
+
+func TestResetPassword_NotFound(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	expectPrelude(pool, pwTarget)
+	pool.ExpectQuery(getByIDSQL).WithArgs(pgxmock.AnyArg()).
+		WillReturnError(pgx.ErrNoRows)
+	pool.ExpectRollback()
+
+	ctx := audit.WithActor(
+		t.Context(),
+		audit.Actor{ID: pwAdmin, Login: "admin"},
+	)
+
+	if err := s.ResetPassword(
+		ctx,
+		pwTarget,
+		newPW,
+	); !errors.Is(
+		err,
+		models.ErrNotFound,
+	) {
+		t.Fatalf("err = %v", err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResetPassword_NotLocal(t *testing.T) {
+	s, pool := newSessions(t, true)
+
+	expectPrelude(pool, pwTarget)
+	expectGetByID(
+		pool, accByID(pwTarget, "target", "ldap", nil, 0, pgtype.Timestamptz{}),
+	)
+	pool.ExpectRollback()
+
+	ctx := audit.WithActor(
+		t.Context(),
+		audit.Actor{ID: pwAdmin, Login: "admin"},
+	)
+
+	if err := s.ResetPassword(
+		ctx,
+		pwTarget,
+		newPW,
+	); !errors.Is(
+		err,
+		models.ErrNotFound,
+	) {
+		t.Fatalf("err = %v", err)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResetPassword_InvalidNew(t *testing.T) {
+	s, _ := newSessions(t, true)
+
+	if err := s.ResetPassword(
+		t.Context(),
+		pwTarget,
+		"too-short",
+	); !errors.Is(
+		err,
+		ErrPasswordTooShort,
+	) {
+		t.Fatalf("err = %v", err)
+	}
+}

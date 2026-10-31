@@ -1,0 +1,364 @@
+package handlers
+
+import (
+	"encoding/json/v2"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"support_bot/internal/auth"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pashagolub/pgxmock/v4"
+)
+
+const (
+	newPW       = "BrandNewPassword-1!"
+	byIDQ       = "select id, login"
+	chgQ        = "must_change_password = false"
+	resetQ      = "must_change_password = true, failed_logins = 0"
+	delAccSessQ = "delete from sessions where account_id"
+	revokeAllQ  = "update api_tokens set revoked_at"
+	changeURL   = "/api/v1/auth/password"
+)
+
+var resetURL = "/api/v1/lk/users/" + otherID.String() + "/reset-password"
+
+// pwCap запоминает аргументы запроса смены/сброса пароля.
+type pwCap struct{ args []any }
+
+func (c *pwCap) Match(v any) bool {
+	c.args = append(c.args, v)
+
+	return true
+}
+
+// callPw вызывает обработчики пароля под цепочкой сервера
+// (Authenticate → RequireSession → CSRF, у сброса ещё и право).
+func callPw(
+	t *testing.T,
+	setup func(pgxmock.PgxPoolIface),
+	target, body string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+	expectLookup(pool)
+	setup(pool)
+
+	s := auth.NewSessions(pool, true)
+	h := NewAuthHandler(
+		auth.NewLogin(pool), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+	)
+	mux := http.NewServeMux()
+	mux.Handle(
+		"POST "+changeURL,
+		s.Authenticate(
+			nil,
+			slog.New(slog.DiscardHandler),
+		)(
+			auth.RequireSession(
+				auth.CSRF("")(http.HandlerFunc(h.ChangePassword)),
+			),
+		),
+	)
+	mux.Handle(
+		"POST /api/v1/lk/users/{user_id}/reset-password",
+		s.Authenticate(
+			nil,
+			slog.New(slog.DiscardHandler),
+		)(
+			auth.RequireSession(
+				auth.CSRF("")(
+					auth.RequirePerm(
+						auth.PermUsersManage,
+					)(http.HandlerFunc(h.ResetPassword)),
+				),
+			),
+		),
+	)
+
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sessTok})
+	req.Header.Set("X-Csrf-Token", sessCSRF)
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	return rec
+}
+
+// accountByID ожидает чтение учётки по id: порядок колонок — как в Scan.
+func accountByID(
+	p pgxmock.PgxPoolIface,
+	id uuid.UUID,
+	login, source string,
+	failed int32,
+	locked pgtype.Timestamptz,
+) {
+	hash := testHash
+	p.ExpectQuery(byIDQ).WithArgs(pg(id)).WillReturnRows(
+		pgxmock.NewRows([]string{
+			"id", "login", "display_name", "email", "role", "source",
+			"permissions", "password_hash", "must_change_password",
+			"failed_logins", "locked_until", "disabled",
+		}).AddRow(
+			pg(id), login, "Ivan", "i@x.io", "admin", source,
+			[]string{}, &hash, false, failed, locked, false,
+		),
+	)
+}
+
+func TestChangePassword_Success(t *testing.T) {
+	var newHash pwCap
+
+	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
+		p.ExpectBegin()
+		p.ExpectQuery("from accounts where id").WithArgs(pg(accID)).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(pg(accID)))
+		accountByID(p, accID, "ivanov", "local", 0, pgtype.Timestamptz{})
+		p.ExpectExec(chgQ).WithArgs(pg(accID), &newHash).
+			WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+		p.ExpectExec(delAccSessQ).WithArgs(pg(accID)).
+			WillReturnResult(pgxmock.NewResult("DELETE", 2))
+		p.ExpectExec(revokeAllQ).WithArgs(pg(accID), pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+		p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
+			WillReturnResult(pgxmock.NewResult("INSERT", 1))
+		p.ExpectExec("insert into sessions").WithArgs(anyArgs(8)...).
+			WillReturnResult(pgxmock.NewResult("INSERT", 1))
+		p.ExpectCommit()
+	}, changeURL,
+		`{"current_password":"`+testPW+`","new_password":"`+newPW+`"}`)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+
+	c := sessionCookie(t, rec)
+	if c.Value == sessTok {
+		t.Fatal("cookie not rotated")
+	}
+
+	var me meResponse
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+		t.Fatal(err)
+	}
+
+	if me.Login != "ivanov" || me.MustChangePassword ||
+		me.CSRFToken == nil || *me.CSRFToken == sessCSRF {
+		t.Fatalf("me = %+v", me)
+	}
+
+	got := *newHash.args[0].(*string)
+	if got == testHash || !auth.CheckPassword(got, newPW) {
+		t.Fatal("password_hash is not argon2id(new password)")
+	}
+}
+
+func TestChangePassword_WrongCurrent(t *testing.T) {
+	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
+		p.ExpectBegin()
+		p.ExpectQuery("from accounts where id").WithArgs(pg(accID)).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(pg(accID)))
+		accountByID(p, accID, "ivanov", "local", 0, pgtype.Timestamptz{})
+		p.ExpectRollback()
+	}, changeURL,
+		`{"current_password":"S3cretWr0ngPass!","new_password":"`+newPW+`"}`)
+
+	var b errBody
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusUnauthorized || b.Error != "invalid_credentials" {
+		t.Fatalf("status = %d body = %+v", rec.Code, b)
+	}
+}
+
+func TestChangePassword_ShortNew(t *testing.T) {
+	rec := callPw(t, func(pgxmock.PgxPoolIface) {}, changeURL,
+		`{"current_password":"`+testPW+`","new_password":"short-pass"}`)
+
+	var b struct {
+		Error  string `json:"error"`
+		Fields []struct {
+			Field string `json:"field"`
+		} `json:"fields"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusUnprocessableEntity ||
+		b.Error != "validation_failed" ||
+		len(b.Fields) != 1 ||
+		b.Fields[0].Field != "new_password" {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+}
+
+// Bearer-токену смена пароля запрещена (LK-AUTH-05): 403 session_required.
+func TestChangePassword_BearerForbidden(t *testing.T) {
+	const tok = "lk_secret"
+
+	p, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(p.Close)
+
+	id := pg(accID)
+	p.ExpectQuery("from api_tokens t join accounts a").
+		WithArgs(auth.HashToken(tok)).
+		WillReturnRows(pgxmock.NewRows([]string{
+			"id", "account_id", "expires_at", "last_used_at", "revoked_at",
+			"login", "display_name", "email", "source", "role", "permissions",
+			"disabled", "must_change_password",
+		}).AddRow(
+			id, id, time.Now().Add(time.Hour), time.Now(), pgtype.Timestamptz{},
+			"ivanov", "Ivan", "i@x.io", "local", "admin", []string{}, false, false,
+		),
+		)
+
+	s := auth.NewSessions(p, true)
+	h := NewAuthHandler(
+		auth.NewLogin(p), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+	)
+
+	req := httptest.NewRequest(http.MethodPost, changeURL,
+		strings.NewReader(`{"current_password":"x","new_password":"y"}`))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	s.Authenticate(
+		nil,
+		slog.New(slog.DiscardHandler),
+	)(
+		auth.RequireSession(
+			auth.CSRF("")(http.HandlerFunc(h.ChangePassword)),
+		),
+	).ServeHTTP(rec, req)
+
+	if err := p.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	var b errBody
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusForbidden || b.Error != "session_required" {
+		t.Fatalf("status = %d body = %+v", rec.Code, b)
+	}
+}
+
+func TestResetPassword_Self(t *testing.T) {
+	rec := callPw(
+		t,
+		func(pgxmock.PgxPoolIface) {},
+		"/api/v1/lk/users/"+accID.String()+"/reset-password",
+		`{"new_password":"`+newPW+`"}`,
+	)
+
+	var b errBody
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusConflict ||
+		b.Error != "self_modification_forbidden" {
+		t.Fatalf("status = %d body = %+v", rec.Code, b)
+	}
+}
+
+// Сброс заблокированной учётке: 204, блокировка снята (параметры запроса).
+func TestResetPassword_Locked(t *testing.T) {
+	var newHash pwCap
+
+	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
+		p.ExpectBegin()
+		p.ExpectQuery("from accounts where id").WithArgs(pg(otherID)).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(pg(otherID)))
+		accountByID(
+			p, otherID, "petrov", "local", 5, pgtype.Timestamptz{
+				Time: time.Now().Add(time.Hour), Valid: true,
+			},
+		)
+		p.ExpectExec(resetQ).WithArgs(pg(otherID), &newHash).
+			WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+		p.ExpectExec(delAccSessQ).WithArgs(pg(otherID)).
+			WillReturnResult(pgxmock.NewResult("DELETE", 1))
+		p.ExpectExec(revokeAllQ).WithArgs(pg(otherID), pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("UPDATE", 2))
+		p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
+			WillReturnResult(pgxmock.NewResult("INSERT", 1))
+		p.ExpectCommit()
+	}, resetURL, `{"new_password":"`+newPW+`"}`)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+
+	if cleared(rec) {
+		t.Fatal("caller cookie must stay valid")
+	}
+
+	got := *newHash.args[0].(*string)
+	if got == testHash || !auth.CheckPassword(got, newPW) {
+		t.Fatal("password_hash is not argon2id(new password)")
+	}
+}
+
+func TestResetPassword_NotFound(t *testing.T) {
+	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
+		p.ExpectBegin()
+		p.ExpectQuery("from accounts where id").WithArgs(pg(otherID)).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(pg(otherID)))
+		p.ExpectQuery(byIDQ).
+			WithArgs(pg(otherID)).
+			WillReturnError(pgx.ErrNoRows)
+		p.ExpectRollback()
+	}, resetURL, `{"new_password":"`+newPW+`"}`)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+}
+
+func TestResetPassword_NonLocal(t *testing.T) {
+	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
+		p.ExpectBegin()
+		p.ExpectQuery("from accounts where id").WithArgs(pg(otherID)).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(pg(otherID)))
+		accountByID(p, otherID, "petrov", "ldap", 0, pgtype.Timestamptz{})
+		p.ExpectRollback()
+	}, resetURL, `{"new_password":"`+newPW+`"}`)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+}

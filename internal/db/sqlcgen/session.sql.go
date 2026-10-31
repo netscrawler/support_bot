@@ -53,6 +53,18 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const deleteAccountSessions = `-- name: DeleteAccountSessions :execrows
+delete from sessions where account_id = $1
+`
+
+func (q *Queries) DeleteAccountSessions(ctx context.Context, accountID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccountSessions, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 delete from sessions
 where account_id = $1 and (last_request_at <= $2 or created_at <= $3)

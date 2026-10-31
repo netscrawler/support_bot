@@ -26,5 +26,8 @@ select id, revoked_at from api_tokens where id = $1 and account_id = $2;
 -- name: RevokeAPIToken :execrows
 update api_tokens set revoked_at = $3 where id = $1 and account_id = $2 and revoked_at is null;
 
+-- name: RevokeAllAPITokens :execrows
+update api_tokens set revoked_at = $2 where account_id = $1 and revoked_at is null;
+
 -- name: DeleteStaleAPITokens :execrows
 delete from api_tokens where expires_at < @before or revoked_at < @before;

@@ -12,6 +12,9 @@ where account_id = @account_id and (last_request_at <= @idle_before or created_a
 -- name: DeleteSessionByTokenForAccount :exec
 delete from sessions where token_hash = $1 and account_id = $2;
 
+-- name: DeleteAccountSessions :execrows
+delete from sessions where account_id = $1;
+
 -- name: CountSessions :one
 select count(*) from sessions where account_id = $1;
 

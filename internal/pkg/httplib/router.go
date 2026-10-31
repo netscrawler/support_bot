@@ -65,6 +65,11 @@ func (r *Router) Mux() *http.ServeMux {
 	return r.mux
 }
 
+// Prefix returns the full prefix of the router, group prefixes included.
+func (r *Router) Prefix() string {
+	return r.prefix
+}
+
 // Use appends middlewares applied to every route registered on this router,
 // and inherited by any group derived from it, from this point on.
 func (r *Router) Use(mw ...Middleware) {

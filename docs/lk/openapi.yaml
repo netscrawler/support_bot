@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: support_bot API
   version: "1"
+  description: >-
+    API личного кабинета. Роли и полномочия описаны у свойства
+    `role` схемы `Me` (components/schemas).
 paths:
   /api/v1/openapi.yaml:
     get:
@@ -273,6 +276,101 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/Internal"
+  /api/v1/auth/password:
+    post:
+      summary: Смена своего пароля
+      description: >-
+        Только по сессии (по Bearer 403 session_required). Требует текущий
+        пароль. Завершает все остальные сессии учётки, отзывает все API-токены
+        и коды привязки и заменяет текущую сессию: клиент получает новую cookie
+        и новый CSRF-токен. Неверный текущий пароль — 401 invalid_credentials,
+        пароль не меняется.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: Пароль изменён; в теле профиль с новым CSRF-токеном
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+            Set-Cookie:
+              description: >-
+                sbot_session=<новый токен>; HttpOnly; Secure; SameSite=Lax;
+                Path=/; Max-Age=604800
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/users/{user_id}/reset-password:
+    post:
+      summary: Административный сброс пароля
+      description: >-
+        Задаёт новый пароль любой local-учётке, кроме своей (409
+        self_modification_forbidden); текущий пароль не требуется. Только по
+        сессии (по Bearer 403 session_required). Сброс отзывает все сессии,
+        API-токены и коды привязки учётки, снимает блокировку и ставит флаг
+        обязательной смены пароля при следующем входе. Учётка не найдена или её
+        источник не local — 404: локального пароля у неё нет.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "204":
+          description: Пароль сброшен
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/Internal"
 components:
   securitySchemes:
     cookieAuth:
@@ -363,6 +461,8 @@ components:
         - session_required
         - credential_limit
         - validation_failed
+        - self_modification_forbidden
+        - password_change_required
     Me:
       type: object
       required:
@@ -391,8 +491,24 @@ components:
           type: string
         role:
           type: string
+          enum: [admin, editor, viewer]
+          description: >-
+            admin — полное управление учётками, группами и правами.
+            editor — доверенная роль: через DSL отчёта исполняет код на
+            сервере — встроенный Lua в узле `xf.lua` (`script`) и произвольный
+            SQL в DuckDB с доступом к файлам сервера; выдаётся только тем,
+            кому доверили бы доступ к серверу. viewer — просмотр отчётов.
+            Полномочия (`permissions`) ограничивают административные операции
+            предметной области, а не исполнение кода доверенным editor.
         permissions:
           type: array
+          description: >-
+            Полномочия роли editor: manage_delivery — создание, правка и
+            удаление общих получателей, чатов и кронов, а также правил
+            алертов; publish_reports — публикация отчёта «для всех» (перевод
+            all из false в true) и создание публичных ссылок. Полномочия
+            ограничивают только эти административные операции, исполнение
+            кода доверенным editor они не ограничивают.
           items:
             type: string
             enum: [manage_delivery, publish_reports]
@@ -418,6 +534,29 @@ components:
         password:
           type: string
           maxLength: 512
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          maxLength: 512
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          description: 12–128 символов, максимум 512 байт UTF-8
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [new_password]
+      properties:
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          description: 12–128 символов, максимум 512 байт UTF-8
     FieldError:
       type: object
       required: [field, code]

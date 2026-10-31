@@ -18,6 +18,7 @@ import (
 type Server struct {
 	srv    *http.Server
 	router *httplib.Router
+	perms  *auth.PermRouter
 
 	cfg *Config
 	log *slog.Logger
@@ -80,7 +81,13 @@ func New(
 		})
 	}
 
+	// Все маршруты auth/lk, кроме login/logout, регистрируются только через
+	// обёртку: право — обязательный аргумент, реестр — основа тестов матрицы.
+	perms := auth.NewPermRouter(router)
+
 	if lkCfg.Enabled {
+		// login и logout — до/вне аутентификации: Principal ещё нет,
+		// право им не назначается.
 		router.Group("/api/v1/auth", func(r *httplib.Router) {
 			r.Use(mw.NoStore)
 
@@ -95,20 +102,52 @@ func New(
 
 			// Logout сам разбирает cookie: просроченная сессия не даёт 401.
 			r.Post("/logout", lkDeps.Auth.Logout)
+		})
 
-			r.Group("", func(r *httplib.Router) {
-				r.Use(
-					lkDeps.Sessions.Authenticate(lkDeps.Trusted, log),
-					auth.RequireSession,
-					auth.CSRF(lkCfg.PublicOrigin),
-				)
-				r.Get("/me", lkDeps.Auth.Me)
-				r.Get("/sessions", lkDeps.Auth.ListSessions)
-				r.Delete("/sessions/{session_id}", lkDeps.Auth.DeleteSession)
-				r.Get("/tokens", lkDeps.Auth.ListTokens)
-				r.Post("/tokens", lkDeps.Auth.CreateToken)
-				r.Delete("/tokens/{token_id}", lkDeps.Auth.RevokeToken)
-			})
+		perms.Group("/api/v1/auth", func(r *auth.PermRouter) {
+			r.Use(mw.NoStore)
+			r.Use(
+				lkDeps.Sessions.Authenticate(lkDeps.Trusted, log),
+				auth.RequirePasswordChange,
+				auth.RequireSession,
+				auth.CSRF(lkCfg.PublicOrigin),
+			)
+			r.Get("/me", auth.PermSelfManage, lkDeps.Auth.Me)
+			r.Get(
+				"/sessions", auth.PermSelfManage, lkDeps.Auth.ListSessions,
+			)
+			r.Delete(
+				"/sessions/{session_id}",
+				auth.PermSelfManage,
+				lkDeps.Auth.DeleteSession,
+			)
+			r.Get("/tokens", auth.PermSelfManage, lkDeps.Auth.ListTokens)
+			r.Post("/tokens", auth.PermSelfManage, lkDeps.Auth.CreateToken)
+			r.Delete(
+				"/tokens/{token_id}",
+				auth.PermSelfManage,
+				lkDeps.Auth.RevokeToken,
+			)
+			r.Post(
+				"/password", auth.PermSelfManage, lkDeps.Auth.ChangePassword,
+			)
+		})
+
+		// Группа lk: та же цепочка аутентификации, что у auth, каждый
+		// маршрут — со своим правом.
+		perms.Group("/api/v1/lk", func(r *auth.PermRouter) {
+			r.Use(mw.NoStore)
+			r.Use(
+				lkDeps.Sessions.Authenticate(lkDeps.Trusted, log),
+				auth.RequirePasswordChange,
+				auth.RequireSession,
+				auth.CSRF(lkCfg.PublicOrigin),
+			)
+			r.Post(
+				"/users/{user_id}/reset-password",
+				auth.PermUsersManage,
+				lkDeps.Auth.ResetPassword,
+			)
 		})
 	}
 
@@ -125,6 +164,7 @@ func New(
 		},
 		cfg:    cfg,
 		router: router,
+		perms:  perms,
 		log:    log,
 	}
 }
@@ -137,6 +177,12 @@ func (s *Server) Addr() string {
 // after construction, once all handler dependencies are built.
 func (s *Server) Router() *httplib.Router {
 	return s.router
+}
+
+// PermRoutes returns the registry of routes registered with a permission,
+// used by the role matrix tests.
+func (s *Server) PermRoutes() []auth.PermRoute {
+	return s.perms.Routes()
 }
 
 func (s *Server) Run() error {

@@ -1,0 +1,143 @@
+package http
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"support_bot/internal/api/http/handlers"
+	"support_bot/internal/auth"
+	"support_bot/internal/lk"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pashagolub/pgxmock/v4"
+)
+
+const (
+	gateTok = "gate-tok"
+)
+
+// lookupGate — сессия админа, созданного ctl user create: флаг обязательной
+// смены пароля включается после сброса и на первом входе.
+func lookupGate(p pgxmock.PgxPoolIface, must bool) {
+	now := time.Now()
+
+	p.ExpectQuery("from sessions s join accounts a").
+		WithArgs(auth.HashToken(gateTok)).
+		WillReturnRows(
+			pgxmock.NewRows([]string{
+				"id", "account_id", "csrf_token", "created_at",
+				"last_request_at", "login", "display_name", "email", "source",
+				"role", "permissions", "disabled", "must_change_password",
+			}).AddRow(
+				pgtype.UUID{Bytes: uuid.MustParse(
+					"00000000-0000-0000-0000-0000000000a1",
+				), Valid: true},
+				pgtype.UUID{Bytes: uuid.MustParse(
+					"00000000-0000-0000-0000-00000000acc1",
+				), Valid: true},
+				"csrf", now, now, "ivanov", "Ivan", "i@x.io", "local", "admin",
+				[]string{}, false, must,
+			),
+		)
+}
+
+// Первый вход с обязательной сменой пароля (LK-LOC-05): маршрут закрыт
+// 403 password_change_required, me доступен и сообщает флаг; после смены
+// пароля маршрут открывается.
+func TestServer_PasswordChangeRequired(t *testing.T) {
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	log := slog.New(slog.DiscardHandler)
+	sessions := auth.NewSessions(pool, true)
+	deps := testLK(log)
+
+	deps.Sessions = sessions
+	deps.Auth = handlers.NewAuthHandler(
+		auth.NewLogin(pool), sessions, nil, "", 1024, log,
+	)
+
+	srv := New(
+		&Config{MaxBodyBytes: 1024},
+		&lk.Config{Enabled: true},
+		handlers.NewHandler(notFoundProvider{}, log),
+		deps,
+		log,
+	)
+
+	call := func(target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, http.NoBody)
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: gateTok})
+
+		rec := httptest.NewRecorder()
+		srv.srv.Handler.ServeHTTP(rec, req)
+
+		return rec
+	}
+
+	lookupGate(pool, true)
+
+	rec := call("/api/v1/auth/sessions")
+
+	var blocked struct {
+		Error string `json:"error"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &blocked); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusForbidden ||
+		blocked.Error != "password_change_required" {
+		t.Fatalf("before change: %d %s", rec.Code, rec.Body)
+	}
+
+	lookupGate(pool, true)
+
+	rec = call("/api/v1/auth/me")
+
+	var me struct {
+		MustChangePassword bool `json:"must_change_password"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec.Code != http.StatusOK || !me.MustChangePassword {
+		t.Fatalf("me before change: %d %s", rec.Code, rec.Body)
+	}
+
+	// Смена пароля завершена: флаг снят, тот же маршрут отвечает 200.
+	lookupGate(pool, false)
+	pool.ExpectQuery("from sessions where account_id").
+		WithArgs(pgxmock.AnyArg()).
+		WillReturnRows(
+			pgxmock.NewRows(
+				[]string{
+					"id",
+					"created_at",
+					"last_request_at",
+					"ip",
+					"user_agent",
+				},
+			),
+		)
+
+	if rec = call("/api/v1/auth/sessions"); rec.Code != http.StatusOK {
+		t.Fatalf("after change: %d %s", rec.Code, rec.Body)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

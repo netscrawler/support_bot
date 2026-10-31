@@ -57,6 +57,10 @@ type Sessions struct {
 	pool   SessionDB
 	now    func() time.Time
 	secure bool
+
+	// LinkCodes отзывает коды привязки Telegram при смене/сбросе пароля.
+	// Реализация появляется в L3.1; до этого nil и шаг отзыва пропускается.
+	LinkCodes LinkCodeRevoker
 }
 
 func NewSessions(pool SessionDB, cookieSecure bool) *Sessions {

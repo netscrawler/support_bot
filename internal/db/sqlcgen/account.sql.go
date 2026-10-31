@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const changeAccountPassword = `-- name: ChangeAccountPassword :exec
+update accounts set password_hash = $2, must_change_password = false where id = $1
+`
+
+type ChangeAccountPasswordParams struct {
+	ID           pgtype.UUID
+	PasswordHash *string
+}
+
+func (q *Queries) ChangeAccountPassword(ctx context.Context, arg ChangeAccountPasswordParams) error {
+	_, err := q.db.Exec(ctx, changeAccountPassword, arg.ID, arg.PasswordHash)
+	return err
+}
+
 const createAccount = `-- name: CreateAccount :one
 insert into accounts (id, login, display_name, email, source, role, password_hash, must_change_password)
 values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -42,6 +56,46 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (p
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const getAccountByIDForUpdate = `-- name: GetAccountByIDForUpdate :one
+select id, login, display_name, email, role, source, permissions, password_hash, must_change_password, failed_logins, locked_until, disabled
+from accounts where id = $1 for update
+`
+
+type GetAccountByIDForUpdateRow struct {
+	ID                 pgtype.UUID
+	Login              string
+	DisplayName        string
+	Email              string
+	Role               string
+	Source             string
+	Permissions        []string
+	PasswordHash       *string
+	MustChangePassword bool
+	FailedLogins       int32
+	LockedUntil        pgtype.Timestamptz
+	Disabled           bool
+}
+
+func (q *Queries) GetAccountByIDForUpdate(ctx context.Context, id pgtype.UUID) (GetAccountByIDForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getAccountByIDForUpdate, id)
+	var i GetAccountByIDForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Login,
+		&i.DisplayName,
+		&i.Email,
+		&i.Role,
+		&i.Source,
+		&i.Permissions,
+		&i.PasswordHash,
+		&i.MustChangePassword,
+		&i.FailedLogins,
+		&i.LockedUntil,
+		&i.Disabled,
+	)
+	return i, err
 }
 
 const getAccountByLoginForUpdate = `-- name: GetAccountByLoginForUpdate :one
@@ -110,5 +164,19 @@ type RecordLoginSuccessParams struct {
 
 func (q *Queries) RecordLoginSuccess(ctx context.Context, arg RecordLoginSuccessParams) error {
 	_, err := q.db.Exec(ctx, recordLoginSuccess, arg.ID, arg.LastLoginAt)
+	return err
+}
+
+const resetAccountPassword = `-- name: ResetAccountPassword :exec
+update accounts set password_hash = $2, must_change_password = true, failed_logins = 0, locked_until = null where id = $1
+`
+
+type ResetAccountPasswordParams struct {
+	ID           pgtype.UUID
+	PasswordHash *string
+}
+
+func (q *Queries) ResetAccountPassword(ctx context.Context, arg ResetAccountPasswordParams) error {
+	_, err := q.db.Exec(ctx, resetAccountPassword, arg.ID, arg.PasswordHash)
 	return err
 }
