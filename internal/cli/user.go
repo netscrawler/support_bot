@@ -191,6 +191,7 @@ func createAccount(
 			Source:             view.Source,
 			Role:               p.Role,
 			PasswordHash:       &hash,
+			Permissions:        []string{},
 			MustChangePassword: true,
 		}); cerr != nil {
 			return cerr

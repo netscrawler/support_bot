@@ -5,14 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/netip"
-	"strings"
 	"time"
 
 	"support_bot/internal/audit"
 	"support_bot/internal/db/sqlcgen"
-	"support_bot/internal/pkg/httplib"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -46,13 +42,13 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
-// EffectivePermissions — права роли: admin имеет все, editor — выданные, остальные — никаких.
-// Всегда не nil: в JSON получается [].
+// EffectivePermissions — права роли: admin имеет оба полномочия (LK-ROLE-05),
+// editor — выданные, остальные — никаких. Всегда не nil: в JSON получается [].
 func EffectivePermissions(role string, stored []string) []string {
 	switch role {
-	case "admin":
-		return []string{"manage_delivery", "publish_reports"}
-	case "editor":
+	case RoleAdmin:
+		return []string{string(PermManageDelivery), string(PermPublishReports)}
+	case RoleEditor:
 		return append([]string{}, stored...)
 	default:
 		return []string{}
@@ -107,116 +103,4 @@ func (s *Sessions) Lookup(
 		MustChangePassword: row.MustChangePassword,
 		CSRFToken:          row.CsrfToken,
 	}, true, nil
-}
-
-// WithSession кладёт в контекст запроса Principal и audit.Actor.
-func WithSession(
-	r *http.Request,
-	p Principal,
-	trusted []netip.Prefix,
-) context.Context {
-	return audit.WithActor(WithPrincipal(r.Context(), p), audit.Actor{
-		ID: p.AccountID, Login: p.Login, IP: ClientIP(r, trusted),
-		Method: p.Method,
-	})
-}
-
-var errAmbiguousAuth = httplib.NewHTTPError(
-	http.StatusBadRequest, "ambiguous_auth",
-	"use either session cookie or bearer token",
-)
-
-// bearerToken достаёт токен из "Authorization: Bearer <token>"; схема без учёта регистра.
-func bearerToken(h string) (string, bool) {
-	scheme, tok, ok := strings.Cut(h, " ")
-
-	return tok, ok && strings.EqualFold(scheme, "Bearer") && tok != ""
-}
-
-// Authenticate пускает запрос с действующей сессией или API-токеном и кладёт в контекст Principal и audit.Actor.
-func (s *Sessions) Authenticate(
-	trusted []netip.Prefix,
-	log *slog.Logger,
-) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			c, err := r.Cookie(CookieName)
-			hasCookie := err == nil && c.Value != ""
-
-			if h := r.Header.Get("Authorization"); h != "" {
-				if hasCookie {
-					errAmbiguousAuth.WriteCtx(w, r)
-
-					return
-				}
-
-				s.authToken(w, r, h, trusted, log, next)
-
-				return
-			}
-
-			if !hasCookie {
-				httplib.ErrUnauthorized.WriteCtx(w, r)
-
-				return
-			}
-
-			p, ok, err := s.Lookup(r.Context(), c.Value)
-			if err != nil {
-				log.ErrorContext(
-					r.Context(),
-					"lookup session",
-					slog.Any("error", err),
-				)
-				httplib.ErrInternal.WriteCtx(w, r)
-
-				return
-			}
-
-			if !ok {
-				httplib.ErrUnauthorized.WriteCtx(w, r)
-
-				return
-			}
-
-			next.ServeHTTP(w, r.WithContext(WithSession(r, p, trusted)))
-		})
-	}
-}
-
-// authToken — ветка Authenticate для заголовка Authorization (значение токена не логируется).
-func (s *Sessions) authToken(
-	w http.ResponseWriter,
-	r *http.Request,
-	header string,
-	trusted []netip.Prefix,
-	log *slog.Logger,
-	next http.Handler,
-) {
-	tok, ok := bearerToken(header)
-	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
-		return
-	}
-
-	p, ok, err := s.LookupToken(r.Context(), tok)
-	if err != nil {
-		log.ErrorContext(
-			r.Context(),
-			"lookup api token",
-			slog.Any("error", err),
-		)
-		httplib.ErrInternal.WriteCtx(w, r)
-
-		return
-	}
-
-	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
-		return
-	}
-
-	next.ServeHTTP(w, r.WithContext(WithSession(r, p, trusted)))
 }

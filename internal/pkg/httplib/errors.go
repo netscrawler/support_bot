@@ -31,6 +31,19 @@ func NewHTTPError(code int, kind, message string) *HTTPError {
 	return &HTTPError{Code: code, Kind: kind, Message: message}
 }
 
+// ValidationFailed returns the standard 422 error for field validation.
+func ValidationFailed(message string, fields ...FieldError) *HTTPError {
+	e := NewHTTPError(
+		http.StatusUnprocessableEntity,
+		"validation_failed",
+		message,
+	)
+
+	e.Fields = fields
+
+	return e
+}
+
 func (e *HTTPError) Error() string {
 	return e.Message
 }

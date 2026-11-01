@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	openapi "support_bot/docs/lk"
+	"support_bot/internal/api/http/authmw"
 	"support_bot/internal/api/http/handlers"
-	"support_bot/internal/auth"
 	"support_bot/internal/lk"
 
 	"gopkg.in/yaml.v3"
@@ -156,7 +156,7 @@ func TestSessionOnly_MatchesRoutes(t *testing.T) {
 		registered[r.Method+" "+r.Pattern] = true
 	}
 
-	for _, p := range auth.SessionOnly {
+	for _, p := range authmw.SessionOnly {
 		if !registered[p] {
 			t.Errorf("SessionOnly pattern %q is not a registered route", p)
 		}

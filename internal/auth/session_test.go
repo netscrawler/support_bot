@@ -2,7 +2,6 @@ package auth
 
 import (
 	"bytes"
-	"net/http"
 	"net/netip"
 	"strings"
 	"testing"
@@ -24,7 +23,7 @@ const (
 	sessionAcc = "ivanov"
 )
 
-func newSessions(t *testing.T, secure bool) (*Sessions, pgxmock.PgxPoolIface) {
+func newSessions(t *testing.T) (*Sessions, pgxmock.PgxPoolIface) {
 	t.Helper()
 
 	pool, err := pgxmock.NewPool()
@@ -34,7 +33,7 @@ func newSessions(t *testing.T, secure bool) (*Sessions, pgxmock.PgxPoolIface) {
 
 	t.Cleanup(pool.Close)
 
-	s := NewSessions(pool, secure)
+	s := NewSessions(pool)
 
 	s.now = func() time.Time { return testNow }
 
@@ -82,7 +81,7 @@ func expectInsert(
 }
 
 func TestCreate(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
 
 	expectPrelude(pool, acc.ID)
@@ -122,7 +121,7 @@ func TestCreate(t *testing.T) {
 }
 
 func TestCreate_PresentedCookie(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
 
 	expectPrelude(pool, acc.ID)
@@ -145,7 +144,7 @@ func TestCreate_PresentedCookie(t *testing.T) {
 }
 
 func TestCreate_EvictsOldest(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
 	old := uuid.New()
 
@@ -176,7 +175,7 @@ func TestCreate_EvictsOldest(t *testing.T) {
 }
 
 func TestCreate_UserAgentTruncated(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
 
 	expectPrelude(pool, acc.ID)
@@ -201,29 +200,5 @@ func TestCreate_UserAgentTruncated(t *testing.T) {
 	got := ua.args[0].(string)
 	if len(got) > maxUserAgent || !utf8.ValidString(got) || got == "" {
 		t.Fatalf("user agent: len=%d valid=%v", len(got), utf8.ValidString(got))
-	}
-}
-
-func TestCookie(t *testing.T) {
-	s, _ := newSessions(t, true)
-
-	c := s.Cookie("tok")
-	if c.Name != CookieName || c.Value != "tok" || !c.HttpOnly || !c.Secure ||
-		c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" ||
-		c.MaxAge != 604800 {
-		t.Fatalf("cookie = %+v", c)
-	}
-
-	if cc := s.ClearCookie(); cc.MaxAge >= 0 || cc.Value != "" ||
-		cc.Path != "/" ||
-		cc.SameSite != c.SameSite ||
-		!cc.Secure ||
-		!cc.HttpOnly {
-		t.Fatalf("clear cookie = %+v", cc)
-	}
-
-	s, _ = newSessions(t, false)
-	if s.Cookie("tok").Secure || s.ClearCookie().Secure {
-		t.Fatal("Secure must follow the flag")
 	}
 }

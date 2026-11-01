@@ -1,9 +1,7 @@
 package auth
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"strings"
+	"errors"
 	"testing"
 )
 
@@ -20,6 +18,9 @@ func TestAllowed(t *testing.T) {
 		{RoleAdmin, PermUsersManage, true},
 		{RoleEditor, PermUsersManage, false},
 		{RoleViewer, PermUsersManage, false},
+		{RoleAdmin, PermGroupsRead, true},
+		{RoleEditor, PermGroupsRead, true},
+		{RoleViewer, PermGroupsRead, false},
 		{"root", PermSelfManage, false},    // неизвестная роль
 		{RoleAdmin, "reports.read", false}, // неизвестное право
 		{"", PermSelfManage, false},
@@ -46,7 +47,10 @@ func TestKnown(t *testing.T) {
 	}{
 		{PermSelfManage, true},
 		{PermUsersManage, true},
-		{"reports.read", false}, // не объявлено в матрице
+		{PermGroupsRead, true},
+		{PermManageDelivery, true}, // полномочие
+		{PermPublishReports, true}, // полномочие
+		{"reports.read", false},    // не объявлено в матрице
 		{"", false},
 	}
 
@@ -57,47 +61,66 @@ func TestKnown(t *testing.T) {
 	}
 }
 
-// RequirePerm: без Principal и при роли без права — 403 permission_denied.
-func TestRequirePerm(t *testing.T) {
+// ValidatePermissions: полномочия назначаются только editor, значения —
+// из фиксированного набора, без дубликатов; ошибка — 422 validation_failed
+// по полю permissions.
+func TestValidatePermissions(t *testing.T) {
 	tests := []struct {
-		name         string
-		perm         Perm
-		role         string
-		hasPrincipal bool
-		want         int
+		name  string
+		role  string
+		perms []string
+		want  string // ожидаемый код FieldError, "" — ошибки нет
 	}{
-		{"admin allowed", PermUsersManage, RoleAdmin, true, 200},
-		{"editor denied", PermUsersManage, RoleEditor, true, 403},
-		{"viewer denied", PermUsersManage, RoleViewer, true, 403},
-		{"viewer self manage", PermSelfManage, RoleViewer, true, 200},
-		{"no principal", PermUsersManage, "", false, 403},
+		{"empty admin", RoleAdmin, nil, ""},
+		{"empty viewer", RoleViewer, []string{}, ""},
+		{
+			"editor both", RoleEditor,
+			[]string{"manage_delivery", "publish_reports"},
+			"",
+		},
+		{"editor one", RoleEditor, []string{"publish_reports"}, ""},
+		{
+			"duplicate", RoleEditor,
+			[]string{"publish_reports", "publish_reports"},
+			"duplicate",
+		},
+		{"unknown", RoleEditor, []string{"reports.read"}, "unknown"},
+		{
+			"matrix perm is not a capability", RoleEditor,
+			[]string{"self.manage"},
+			"unknown",
+		},
+		{"viewer non-empty", RoleViewer, []string{"publish_reports"}, "role"},
+		{"admin non-empty", RoleAdmin, []string{"publish_reports"}, "role"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := RequirePerm(tt.perm)(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.WriteHeader(http.StatusOK)
-				}),
-			)
+			err := ValidatePermissions(tt.role, tt.perms)
 
-			req := httptest.NewRequest(http.MethodGet, "/x", http.NoBody)
-			if tt.hasPrincipal {
-				req = req.WithContext(
-					WithPrincipal(req.Context(), Principal{Role: tt.role}),
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf(
+						"ValidatePermissions(%q, %v) = %v, want nil",
+						tt.role, tt.perms, err,
+					)
+				}
+
+				return
+			}
+
+			if err == nil {
+				t.Fatalf(
+					"ValidatePermissions(%q, %v) = nil, want error",
+					tt.role, tt.perms,
 				)
 			}
 
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
+			ve := &ValidationError{}
+			ok := errors.As(err, &ve)
 
-			if rec.Code != tt.want {
-				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
-			}
-
-			if tt.want == 403 &&
-				!strings.Contains(rec.Body.String(), "permission_denied") {
-				t.Fatalf("body = %s", rec.Body)
+			if !ok || ve.Field != "permissions" || ve.Code != tt.want {
+				t.Fatalf("error = %#v, want permissions/%s", err, tt.want)
 			}
 		})
 	}

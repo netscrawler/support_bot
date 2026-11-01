@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"support_bot/internal/api/http/authmw"
 	"support_bot/internal/api/http/handlers"
 	"support_bot/internal/auth"
 	"support_bot/internal/lk"
@@ -44,6 +45,41 @@ var routeRoles = map[string]map[string]bool{
 	"POST /api/v1/lk/users/{user_id}/reset-password": {
 		auth.RoleAdmin: true,
 	},
+	"GET /api/v1/lk/users": {
+		auth.RoleAdmin: true,
+	},
+	"POST /api/v1/lk/users": {
+		auth.RoleAdmin: true,
+	},
+	"GET /api/v1/lk/users/{user_id}": {
+		auth.RoleAdmin: true,
+	},
+	"PUT /api/v1/lk/users/{user_id}": {
+		auth.RoleAdmin: true,
+	},
+	"DELETE /api/v1/lk/users/{user_id}": {
+		auth.RoleAdmin: true,
+	},
+	"POST /api/v1/lk/users/{user_id}/unlock": {
+		auth.RoleAdmin: true,
+	},
+	"DELETE /api/v1/lk/users/{user_id}/sessions": {
+		auth.RoleAdmin: true,
+	},
+	"GET /api/v1/lk/users/{user_id}/tokens": {
+		auth.RoleAdmin: true,
+	},
+	"DELETE /api/v1/lk/users/{user_id}/tokens/{token_id}": {
+		auth.RoleAdmin: true,
+	},
+	"GET /api/v1/lk/groups": {
+		auth.RoleAdmin:  true,
+		auth.RoleEditor: true,
+	},
+	"POST /api/v1/lk/groups":              {auth.RoleAdmin: true},
+	"GET /api/v1/lk/groups/{group_id}":    {auth.RoleAdmin: true},
+	"PUT /api/v1/lk/groups/{group_id}":    {auth.RoleAdmin: true},
+	"DELETE /api/v1/lk/groups/{group_id}": {auth.RoleAdmin: true},
 }
 
 var matrixRoles = []string{
@@ -96,7 +132,7 @@ func TestRoutes_RoleMatrix(t *testing.T) {
 	routes := newServer().PermRoutes()
 
 	mux := http.NewServeMux()
-	pr := auth.NewPermRouter(httplib.NewRouterWithMux(mux))
+	pr := authmw.NewPermRouter(httplib.NewRouterWithMux(mux))
 
 	for _, rt := range routes {
 		pr.Handle(

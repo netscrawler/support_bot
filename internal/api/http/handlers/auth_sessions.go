@@ -4,24 +4,11 @@ import (
 	"log/slog"
 	"net/http"
 
+	"support_bot/internal/api/http/authmw"
+	"support_bot/internal/api/http/dto"
 	"support_bot/internal/auth"
 	"support_bot/internal/pkg/httplib"
-
-	"github.com/google/uuid"
 )
-
-const (
-	sessionTimeFormat = "2006-01-02T15:04:05.000Z07:00"
-)
-
-type sessionInfo struct {
-	ID            string  `json:"id"`
-	CreatedAt     string  `json:"created_at"`
-	LastRequestAt string  `json:"last_request_at"`
-	IP            *string `json:"ip"`
-	UserAgent     string  `json:"user_agent"`
-	Current       bool    `json:"current"`
-}
 
 // Logout удаляет текущую сессию. Без действующей сессии только очищает cookie.
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
@@ -48,14 +35,14 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !auth.CheckCSRF(r, p, h.origin) {
-		auth.ErrCSRF.WriteCtx(w, r)
+	if !authmw.CheckCSRF(r, p, h.origin) {
+		authmw.ErrCSRF.WriteCtx(w, r)
 
 		return
 	}
 
 	if _, err := h.sessions.Delete(
-		auth.WithSession(
+		authmw.WithSession(
 			r,
 			p,
 			h.trusted,
@@ -74,40 +61,33 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) noContent(w http.ResponseWriter) {
-	http.SetCookie(w, h.sessions.ClearCookie())
+	http.SetCookie(w, authmw.ClearSessionCookie(h.cookieSecure))
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // Me возвращает профиль текущей учётки.
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
-	p, ok := auth.PrincipalFrom(r.Context())
+	p, ok := principal(w, r)
 	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
 		return
 	}
 
-	if err := httplib.RespondJSON(
+	respondJSON(
 		w,
+		r,
+		h.log,
 		http.StatusOK,
-		newMeResponse(p),
-	); err != nil {
-		h.log.WarnContext(
-			r.Context(),
-			"write me response",
-			slog.Any("error", err),
-		)
-	}
+		dto.Me(p),
+		"write me response",
+	)
 }
 
 // ListSessions возвращает сессии текущей учётки.
 func (h *AuthHandler) ListSessions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	p, ok := auth.PrincipalFrom(ctx)
+	p, ok := principal(w, r)
 	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
 		return
 	}
 
@@ -119,53 +99,33 @@ func (h *AuthHandler) ListSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items := make([]sessionInfo, 0, len(rows))
+	items := make([]dto.Session, 0, len(rows))
 
 	for _, row := range rows {
-		it := sessionInfo{
-			ID:        uuid.UUID(row.ID.Bytes).String(),
-			CreatedAt: row.CreatedAt.Time.UTC().Format(sessionTimeFormat),
-			LastRequestAt: row.LastRequestAt.Time.UTC().
-				Format(sessionTimeFormat),
-			UserAgent: row.UserAgent,
-			Current:   row.ID.Bytes == p.SessionID,
-		}
-
-		if row.Ip != nil {
-			ip := row.Ip.String()
-
-			it.IP = &ip
-		}
-
-		items = append(items, it)
+		items = append(items, dto.SessionFrom(row, p.SessionID))
 	}
 
-	if err := httplib.RespondJSON(
-		w, http.StatusOK, httplib.NewList(items, len(items)),
-	); err != nil {
-		h.log.WarnContext(
-			ctx,
-			"write sessions response",
-			slog.Any("error", err),
-		)
-	}
+	respondJSON(
+		w,
+		r,
+		h.log,
+		http.StatusOK,
+		httplib.NewList(items, len(items)),
+		"write sessions response",
+	)
 }
 
 // DeleteSession завершает сессию текущей учётки; чужая или неизвестная — 404.
 func (h *AuthHandler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	p, ok := auth.PrincipalFrom(ctx)
+	p, ok := principal(w, r)
 	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
 		return
 	}
 
-	id, err := uuid.Parse(r.PathValue("session_id"))
-	if err != nil {
-		httplib.ErrNotFound.WriteCtx(w, r)
-
+	id, ok := pathUUID(w, r, "session_id")
+	if !ok {
 		return
 	}
 
@@ -184,7 +144,7 @@ func (h *AuthHandler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if id == p.SessionID {
-		http.SetCookie(w, h.sessions.ClearCookie())
+		http.SetCookie(w, authmw.ClearSessionCookie(h.cookieSecure))
 	}
 
 	w.WriteHeader(http.StatusNoContent)

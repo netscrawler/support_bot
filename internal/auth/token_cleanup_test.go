@@ -19,7 +19,7 @@ func purgeBefore() pgtype.Timestamptz {
 }
 
 func TestPurgeTokens(t *testing.T) {
-	s, pool := newSessions(t, false)
+	s, pool := newSessions(t)
 
 	pool.ExpectExec(purgeTokSQL).
 		WithArgs(purgeBefore()).
@@ -36,7 +36,7 @@ func TestPurgeTokens(t *testing.T) {
 }
 
 func TestRunTokenCleanup_CancelledContext(t *testing.T) {
-	s, pool := newSessions(t, false)
+	s, pool := newSessions(t)
 
 	pool.ExpectExec(purgeTokSQL).
 		WithArgs(purgeBefore()).

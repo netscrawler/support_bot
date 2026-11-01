@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"support_bot/internal/api/http/authmw"
+	"support_bot/internal/api/http/dto"
 	"support_bot/internal/auth"
 
 	"github.com/google/uuid"
@@ -56,31 +58,39 @@ func callPw(
 	expectLookup(pool)
 	setup(pool)
 
-	s := auth.NewSessions(pool, true)
+	s := auth.NewSessions(pool)
 	h := NewAuthHandler(
-		auth.NewLogin(pool), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+		auth.NewLogin(
+			pool,
+		),
+		s,
+		nil,
+		"",
+		true,
+		1024,
+		slog.New(slog.DiscardHandler),
 	)
 	mux := http.NewServeMux()
 	mux.Handle(
 		"POST "+changeURL,
-		s.Authenticate(
+		authmw.Authenticate(s,
 			nil,
 			slog.New(slog.DiscardHandler),
 		)(
-			auth.RequireSession(
-				auth.CSRF("")(http.HandlerFunc(h.ChangePassword)),
+			authmw.RequireSession(
+				authmw.CSRF("")(http.HandlerFunc(h.ChangePassword)),
 			),
 		),
 	)
 	mux.Handle(
 		"POST /api/v1/lk/users/{user_id}/reset-password",
-		s.Authenticate(
+		authmw.Authenticate(s,
 			nil,
 			slog.New(slog.DiscardHandler),
 		)(
-			auth.RequireSession(
-				auth.CSRF("")(
-					auth.RequirePerm(
+			authmw.RequireSession(
+				authmw.CSRF("")(
+					authmw.RequirePerm(
 						auth.PermUsersManage,
 					)(http.HandlerFunc(h.ResetPassword)),
 				),
@@ -155,7 +165,7 @@ func TestChangePassword_Success(t *testing.T) {
 		t.Fatal("cookie not rotated")
 	}
 
-	var me meResponse
+	var me dto.MeResponse
 
 	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
 		t.Fatal(err)
@@ -240,9 +250,9 @@ func TestChangePassword_BearerForbidden(t *testing.T) {
 		),
 		)
 
-	s := auth.NewSessions(p, true)
+	s := auth.NewSessions(p)
 	h := NewAuthHandler(
-		auth.NewLogin(p), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+		auth.NewLogin(p), s, nil, "", true, 1024, slog.New(slog.DiscardHandler),
 	)
 
 	req := httptest.NewRequest(http.MethodPost, changeURL,
@@ -251,12 +261,12 @@ func TestChangePassword_BearerForbidden(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()
-	s.Authenticate(
+	authmw.Authenticate(s,
 		nil,
 		slog.New(slog.DiscardHandler),
 	)(
-		auth.RequireSession(
-			auth.CSRF("")(http.HandlerFunc(h.ChangePassword)),
+		authmw.RequireSession(
+			authmw.CSRF("")(http.HandlerFunc(h.ChangePassword)),
 		),
 	).ServeHTTP(rec, req)
 

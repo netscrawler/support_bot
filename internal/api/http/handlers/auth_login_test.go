@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"support_bot/internal/api/http/dto"
 	"support_bot/internal/auth"
 
 	"github.com/jackc/pgx/v5"
@@ -75,13 +76,14 @@ func call(
 
 	h := NewAuthHandler(
 		auth.NewLogin(pool),
-		auth.NewSessions(pool, true),
+		auth.NewSessions(pool),
 		nil,
 		"",
+		true,
 		1024,
 		slog.New(slog.NewTextHandler(&logs, nil)),
 	)
-	body, _ := json.Marshal(loginRequest{Login: login, Password: password})
+	body, _ := json.Marshal(dto.LoginRequest{Login: login, Password: password})
 	req := httptest.NewRequest(http.MethodPost, loginURL, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
@@ -221,7 +223,7 @@ func TestLogin_Success(t *testing.T) {
 		t.Fatalf("cookie = %+v", c)
 	}
 
-	var me meResponse
+	var me dto.MeResponse
 
 	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
 		t.Fatal(err)

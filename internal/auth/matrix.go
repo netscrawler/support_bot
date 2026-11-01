@@ -1,13 +1,12 @@
 package auth
 
 import (
-	"net/http"
+	"fmt"
 	"slices"
-
-	"support_bot/internal/pkg/httplib"
 )
 
-// Perm — именованное право матрицы ролей (ТЗ 4.1).
+// Perm — именованное право матрицы ролей (ТЗ 4.1) или полномочие
+// (LK-ROLE-05); и то и другое — строка.
 type Perm string
 
 const (
@@ -17,6 +16,16 @@ const (
 	// PermUsersManage — учётки, роли, полномочия, группы доступа
 	// (создание, правка, удаление), сопоставление с AD.
 	PermUsersManage Perm = "users.manage"
+	// PermGroupsRead — чтение списка групп доступа (LK-ROLE-05): editor
+	// видит группы, чтобы назначать доступ; полные объекты — только admin.
+	PermGroupsRead Perm = "groups.read"
+
+	// PermManageDelivery — полномочие рассылок: получатели, чаты, кроны
+	// (LK-ROLE-05). Строка хранится в accounts.permissions.
+	PermManageDelivery Perm = "manage_delivery"
+	// PermPublishReports — полномочие публикации: признак «для всех»
+	// и публичные ссылки (LK-ROLE-05).
+	PermPublishReports Perm = "publish_reports"
 )
 
 // Роли матрицы: в БД и Principal роль хранится строкой.
@@ -30,13 +39,26 @@ const (
 // и читается из БД при каждом Authenticate, поэтому право вычисляется по
 // текущему состоянию учётки на каждом запросе: понижение роли действует
 // уже на следующий запрос.
-var permRoles = map[Perm][]string{
+var permRoles = map[Perm][]string{ //nolint:exhaustive // полномочия матрицей не назначаются — они в capabilityPerms
 	PermSelfManage:  {RoleAdmin, RoleEditor, RoleViewer},
 	PermUsersManage: {RoleAdmin},
+	PermGroupsRead:  {RoleAdmin, RoleEditor},
+}
+
+// capabilityPerms — полномочия (LK-ROLE-05): фиксированный набор из двух
+// прав, хранящихся в accounts.permissions. В отличие от прав матрицы они
+// проверяются не по роли, а по эффективным полномочиям Principal'а
+// (EffectivePermissions): admin имеет оба неявно, editor — назначенные,
+// остальные — никаких.
+var capabilityPerms = []Perm{PermManageDelivery, PermPublishReports}
+
+// isCapability — perm является полномочием, а не правом матрицы.
+func isCapability(perm Perm) bool {
+	return slices.Contains(capabilityPerms, perm)
 }
 
 // Allowed — разрешено ли role право perm по матрице; неизвестная роль
-// или право не разрешены.
+// или право не разрешены. Полномочия матрицей не назначаются.
 func Allowed(role string, perm Perm) bool {
 	roles, ok := permRoles[perm]
 	if !ok {
@@ -46,36 +68,67 @@ func Allowed(role string, perm Perm) bool {
 	return slices.Contains(roles, role)
 }
 
-// Known — право perm объявлено в матрице (проверка реестра маршрутов
-// на опечатки в правах).
+// Known — право perm объявлено в матрице или является полномочием
+// (проверка реестра маршрутов на опечатки в правах).
 func Known(perm Perm) bool {
+	if isCapability(perm) {
+		return true
+	}
+
 	_, ok := permRoles[perm]
 
 	return ok
 }
 
-// ErrPermissionDenied — ответ на запрос к маршруту, право на который
-// роли учётки не выдано (LK-ROLE-01: нарушение права — 403).
-var ErrPermissionDenied = httplib.NewHTTPError(
-	http.StatusForbidden, "permission_denied",
-	"the account role does not grant access to this operation",
-)
-
-// RequirePerm пропускает запрос, только если роль Principal'а имеет право
-// perm, иначе 403 permission_denied. Ставится после Authenticate — в группе
-// маршрутов после CSRF; право назначается маршруту при регистрации
-// (auth.PermRouter), а не в обработчиках.
-func RequirePerm(perm Perm) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p, ok := PrincipalFrom(r.Context())
-			if !ok || !Allowed(p.Role, perm) {
-				ErrPermissionDenied.WriteCtx(w, r)
-
-				return
-			}
-
-			next.ServeHTTP(w, r)
-		})
+// HasPerm reports whether principal has matrix permission or capability.
+func HasPerm(p Principal, perm Perm) bool {
+	if isCapability(perm) {
+		return slices.Contains(p.Permissions, string(perm))
 	}
+
+	return Allowed(p.Role, perm)
+}
+
+// ValidatePermissions проверяет назначаемый учётке набор полномочий
+// (LK-ROLE-05): полномочия назначаются только editor, значения — из
+// фиксированного набора, без дубликатов. nil — набор корректен, иначе
+// *httplib.HTTPError 422 validation_failed с полем permissions.
+func ValidatePermissions(role string, perms []string) error {
+	if len(perms) == 0 {
+		return nil
+	}
+
+	if role != RoleEditor {
+		return permValidationErr(
+			"role",
+			"permissions are granted only to the editor role",
+		)
+	}
+
+	seen := make(map[string]struct{}, len(perms))
+	for _, perm := range perms {
+		if !isCapability(Perm(perm)) {
+			return permValidationErr(
+				"unknown",
+				fmt.Sprintf("unknown permission %q", perm),
+			)
+		}
+
+		if _, dup := seen[perm]; dup {
+			return permValidationErr(
+				"duplicate",
+				fmt.Sprintf("duplicate permission %q", perm),
+			)
+		}
+
+		seen[perm] = struct{}{}
+	}
+
+	return nil
+}
+
+func permValidationErr(code, message string) *ValidationError {
+	return invalidFieldErrWithResponse(
+		"invalid permissions", "permissions", code, message,
+	)
 }

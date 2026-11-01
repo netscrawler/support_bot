@@ -32,38 +32,14 @@ const (
 )
 
 // revokeCredentials отзывает все сессии, API-токены и коды привязки учётки.
-// Количество отозванного — для деталей события аудита.
+// Количество отозванного — для деталей события аудита. Логика общая
+// с CredentialRevoker (revokeAccountCredentials, D4).
 func (s *Sessions) revokeCredentials(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	accID pgtype.UUID,
 ) (sessions, tokens, codes int, err error) {
-	n, err := q.DeleteAccountSessions(ctx, accID)
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("delete account sessions: %w", err)
-	}
-
-	sessions = int(n)
-
-	t, err := q.RevokeAllAPITokens(ctx, sqlcgen.RevokeAllAPITokensParams{
-		AccountID: accID,
-		RevokedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
-	})
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("revoke api tokens: %w", err)
-	}
-
-	tokens = int(t)
-
-	if s.LinkCodes != nil {
-		if codes, err = s.LinkCodes.RevokeAccountCodes(
-			ctx, uuid.UUID(accID.Bytes),
-		); err != nil {
-			return 0, 0, 0, fmt.Errorf("revoke link codes: %w", err)
-		}
-	}
-
-	return sessions, tokens, codes, nil
+	return revokeAccountCredentials(ctx, q, accID, s.now, s.LinkCodes)
 }
 
 // ChangePassword меняет пароль учётки в одной транзакции под её блокировкой:
@@ -221,13 +197,9 @@ func (s *Sessions) ResetPassword(
 			return fmt.Errorf("lock account: %w", err)
 		}
 
-		row, err := q.GetAccountByIDForUpdate(ctx, accID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return models.ErrNotFound
-		}
-
+		row, err := accountForUpdate(ctx, q, accID)
 		if err != nil {
-			return fmt.Errorf("get account: %w", err)
+			return err
 		}
 
 		if row.Source != sourceLocal {

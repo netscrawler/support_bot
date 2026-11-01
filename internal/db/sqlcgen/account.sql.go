@@ -25,9 +25,51 @@ func (q *Queries) ChangeAccountPassword(ctx context.Context, arg ChangeAccountPa
 	return err
 }
 
+const countAccounts = `-- name: CountAccounts :one
+select count(*)
+from accounts
+where ($1::text is null
+       or login ilike '%' || $1::text || '%'
+       or display_name ilike '%' || $1::text || '%'
+       or email ilike '%' || $1::text || '%')
+  and ($2::text is null or source = $2::text)
+  and ($3::text is null or role = $3::text)
+  and ($4::boolean is null or disabled = $4::boolean)
+`
+
+type CountAccountsParams struct {
+	Q        *string
+	Source   *string
+	Role     *string
+	Disabled *bool
+}
+
+func (q *Queries) CountAccounts(ctx context.Context, arg CountAccountsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAccounts,
+		arg.Q,
+		arg.Source,
+		arg.Role,
+		arg.Disabled,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countEnabledLocalAdmins = `-- name: CountEnabledLocalAdmins :one
+select count(*) from accounts where source = 'local' and role = 'admin' and not disabled
+`
+
+func (q *Queries) CountEnabledLocalAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countEnabledLocalAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAccount = `-- name: CreateAccount :one
-insert into accounts (id, login, display_name, email, source, role, password_hash, must_change_password)
-values ($1, $2, $3, $4, $5, $6, $7, $8)
+insert into accounts (id, login, display_name, email, source, role, password_hash, permissions, must_change_password)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 returning id
 `
 
@@ -39,6 +81,7 @@ type CreateAccountParams struct {
 	Source             string
 	Role               string
 	PasswordHash       *string
+	Permissions        []string
 	MustChangePassword bool
 }
 
@@ -51,11 +94,69 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (p
 		arg.Source,
 		arg.Role,
 		arg.PasswordHash,
+		arg.Permissions,
 		arg.MustChangePassword,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteAccount = `-- name: DeleteAccount :execrows
+delete from accounts where id = $1
+`
+
+func (q *Queries) DeleteAccount(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccount, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAccountByID = `-- name: GetAccountByID :one
+select id, login, display_name, email, source, role, permissions, disabled,
+       must_change_password, failed_logins, locked_until, last_login_at, created_at, revision
+from accounts where id = $1
+`
+
+type GetAccountByIDRow struct {
+	ID                 pgtype.UUID
+	Login              string
+	DisplayName        string
+	Email              string
+	Source             string
+	Role               string
+	Permissions        []string
+	Disabled           bool
+	MustChangePassword bool
+	FailedLogins       int32
+	LockedUntil        pgtype.Timestamptz
+	LastLoginAt        pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	Revision           int64
+}
+
+func (q *Queries) GetAccountByID(ctx context.Context, id pgtype.UUID) (GetAccountByIDRow, error) {
+	row := q.db.QueryRow(ctx, getAccountByID, id)
+	var i GetAccountByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Login,
+		&i.DisplayName,
+		&i.Email,
+		&i.Source,
+		&i.Role,
+		&i.Permissions,
+		&i.Disabled,
+		&i.MustChangePassword,
+		&i.FailedLogins,
+		&i.LockedUntil,
+		&i.LastLoginAt,
+		&i.CreatedAt,
+		&i.Revision,
+	)
+	return i, err
 }
 
 const getAccountByIDForUpdate = `-- name: GetAccountByIDForUpdate :one
@@ -138,6 +239,128 @@ func (q *Queries) GetAccountByLoginForUpdate(ctx context.Context, login string) 
 	return i, err
 }
 
+const getAccountRevision = `-- name: GetAccountRevision :one
+select revision from accounts where id = $1
+`
+
+func (q *Queries) GetAccountRevision(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, getAccountRevision, id)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
+}
+
+const listAccounts = `-- name: ListAccounts :many
+
+select id, login, display_name, email, source, role, permissions, disabled,
+       must_change_password, failed_logins, locked_until, last_login_at, created_at, revision
+from accounts
+where ($1::text is null
+       or login ilike '%' || $1::text || '%'
+       or display_name ilike '%' || $1::text || '%'
+       or email ilike '%' || $1::text || '%')
+  and ($2::text is null or source = $2::text)
+  and ($3::text is null or role = $3::text)
+  and ($4::boolean is null or disabled = $4::boolean)
+order by login
+limit $6 offset $5
+`
+
+type ListAccountsParams struct {
+	Q        *string
+	Source   *string
+	Role     *string
+	Disabled *bool
+	Offset   int32
+	Limit    int32
+}
+
+type ListAccountsRow struct {
+	ID                 pgtype.UUID
+	Login              string
+	DisplayName        string
+	Email              string
+	Source             string
+	Role               string
+	Permissions        []string
+	Disabled           bool
+	MustChangePassword bool
+	FailedLogins       int32
+	LockedUntil        pgtype.Timestamptz
+	LastLoginAt        pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	Revision           int64
+}
+
+// LK users admin queries: paged listing, If-Match edits, locking and deletion.
+func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]ListAccountsRow, error) {
+	rows, err := q.db.Query(ctx, listAccounts,
+		arg.Q,
+		arg.Source,
+		arg.Role,
+		arg.Disabled,
+		arg.Offset,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountsRow
+	for rows.Next() {
+		var i ListAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.DisplayName,
+			&i.Email,
+			&i.Source,
+			&i.Role,
+			&i.Permissions,
+			&i.Disabled,
+			&i.MustChangePassword,
+			&i.FailedLogins,
+			&i.LockedUntil,
+			&i.LastLoginAt,
+			&i.CreatedAt,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEnabledLocalAdmins = `-- name: LockEnabledLocalAdmins :many
+select id from accounts where source = 'local' and role = 'admin' and not disabled order by id for update
+`
+
+// Порядок id делает захват блокировок детерминированным: встречные
+// понижения последних админов не порождают deadlock.
+func (q *Queries) LockEnabledLocalAdmins(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockEnabledLocalAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordLoginFailure = `-- name: RecordLoginFailure :exec
 update accounts set failed_logins = $2, locked_until = $3 where id = $1
 `
@@ -179,4 +402,50 @@ type ResetAccountPasswordParams struct {
 func (q *Queries) ResetAccountPassword(ctx context.Context, arg ResetAccountPasswordParams) error {
 	_, err := q.db.Exec(ctx, resetAccountPassword, arg.ID, arg.PasswordHash)
 	return err
+}
+
+const unlockAccount = `-- name: UnlockAccount :exec
+update accounts set failed_logins = 0, locked_until = null where id = $1
+`
+
+func (q *Queries) UnlockAccount(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unlockAccount, id)
+	return err
+}
+
+const updateAccountByAdmin = `-- name: UpdateAccountByAdmin :one
+update accounts
+set display_name = $2,
+    email        = $3,
+    role         = $4,
+    permissions  = $5,
+    disabled     = $6,
+    revision     = revision + 1
+where id = $1 and revision = $7
+returning revision
+`
+
+type UpdateAccountByAdminParams struct {
+	ID          pgtype.UUID
+	DisplayName string
+	Email       string
+	Role        string
+	Permissions []string
+	Disabled    bool
+	Revision    int64
+}
+
+func (q *Queries) UpdateAccountByAdmin(ctx context.Context, arg UpdateAccountByAdminParams) (int64, error) {
+	row := q.db.QueryRow(ctx, updateAccountByAdmin,
+		arg.ID,
+		arg.DisplayName,
+		arg.Email,
+		arg.Role,
+		arg.Permissions,
+		arg.Disabled,
+		arg.Revision,
+	)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }

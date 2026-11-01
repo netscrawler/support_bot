@@ -98,3 +98,16 @@ func TestDefaultHTTPErrors_HaveExpectedCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestValidationFailed(t *testing.T) {
+	err := ValidationFailed("invalid request", FieldError{
+		Field: "name", Code: "required", Message: "name is required",
+	})
+
+	if err.Code != http.StatusUnprocessableEntity ||
+		err.Kind != "validation_failed" ||
+		err.Message != "invalid request" ||
+		len(err.Fields) != 1 || err.Fields[0].Field != "name" {
+		t.Fatalf("error = %#v", err)
+	}
+}

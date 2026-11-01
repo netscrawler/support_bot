@@ -58,12 +58,12 @@ func TestServer_PasswordChangeRequired(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	log := slog.New(slog.DiscardHandler)
-	sessions := auth.NewSessions(pool, true)
+	sessions := auth.NewSessions(pool)
 	deps := testLK(log)
 
 	deps.Sessions = sessions
 	deps.Auth = handlers.NewAuthHandler(
-		auth.NewLogin(pool), sessions, nil, "", 1024, log,
+		auth.NewLogin(pool), sessions, nil, "", true, 1024, log,
 	)
 
 	srv := New(

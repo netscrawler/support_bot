@@ -156,7 +156,7 @@ func TestServer_LoginForeignOrigin(t *testing.T) {
 
 // testLK — зависимости ЛК без БД: хватает маршрутов, не доходящих до запросов.
 func testLK(log *slog.Logger) LKDeps {
-	s := auth.NewSessions(nil, false)
+	s := auth.NewSessions(nil)
 
 	return LKDeps{
 		Auth: handlers.NewAuthHandler(
@@ -164,9 +164,12 @@ func testLK(log *slog.Logger) LKDeps {
 			s,
 			nil,
 			"",
+			false,
 			1024,
 			log,
 		),
+		Users:    handlers.NewUsersHandler(nil, s, 1024, log),
+		Groups:   handlers.NewGroupsHandler(nil, 1024, log),
 		Sessions: s,
 		Limiter:  auth.NewRateLimiter(20, time.Minute),
 	}

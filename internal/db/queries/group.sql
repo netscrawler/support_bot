@@ -1,0 +1,52 @@
+-- group.sql
+-- Access groups and account-group membership (LK users admin).
+
+-- name: CreateAccessGroup :one
+insert into access_groups (id, name, name_norm)
+values ($1, $2, $3)
+returning id, name, name_norm, created_at, revision;
+
+-- name: GetAccessGroupByID :one
+select id, name, name_norm, created_at, revision
+from access_groups where id = $1;
+
+-- name: GetAccessGroupIDByNameNorm :one
+select id from access_groups where name_norm = $1;
+
+-- name: GetAccessGroupRevision :one
+select revision from access_groups where id = $1;
+
+-- name: RenameAccessGroup :one
+update access_groups
+set name      = $2,
+    name_norm = $3,
+    revision  = revision + 1
+where id = $1 and revision = $4
+returning id, name, name_norm, created_at, revision;
+
+-- name: DeleteAccessGroup :execrows
+delete from access_groups where id = $1;
+
+-- name: ListAccessGroups :many
+select id, name, revision, created_at
+from access_groups
+order by name_norm;
+
+-- name: ListAccountGroups :many
+select g.id, g.name
+from account_groups ag
+join access_groups g on g.id = ag.group_id
+where ag.account_id = $1
+order by g.name_norm;
+
+-- name: DeleteAccountGroups :exec
+delete from account_groups where account_id = $1;
+
+-- name: AddAccountGroup :exec
+insert into account_groups (account_id, group_id) values ($1, $2);
+
+-- name: ListGroupAccountIDs :many
+select account_id from account_groups where group_id = $1;
+
+-- name: BumpAccountsRevision :execrows
+update accounts set revision = revision + 1 where id = any(sqlc.arg('account_ids')::uuid[]);

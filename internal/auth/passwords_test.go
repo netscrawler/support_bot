@@ -90,7 +90,7 @@ func expectRevokeAll(pool pgxmock.PgxPoolIface, sessions, tokens int64) {
 }
 
 func TestChangePassword(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	expectPrelude(pool, pwID)
 	expectGetByID(
@@ -140,7 +140,7 @@ func TestChangePassword(t *testing.T) {
 }
 
 func TestChangePassword_WrongCurrent(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	expectPrelude(pool, pwID)
 	expectGetByID(
@@ -162,7 +162,7 @@ func TestChangePassword_WrongCurrent(t *testing.T) {
 }
 
 func TestChangePassword_NotLocal(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	expectPrelude(pool, pwID)
 	expectGetByID(
@@ -188,7 +188,7 @@ func TestChangePassword_NotLocal(t *testing.T) {
 }
 
 func TestChangePassword_InvalidNew(t *testing.T) {
-	s, _ := newSessions(t, true)
+	s, _ := newSessions(t)
 
 	// Новый пароль проверяется до транзакции: в БД не должно уйти ничего.
 	_, _, _, err := s.ChangePassword(
@@ -220,7 +220,7 @@ func (c *codesStub) RevokeAccountCodes(
 }
 
 func TestChangePassword_RevokesLinkCodes(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	codes := &codesStub{n: 1}
 
@@ -262,7 +262,7 @@ func TestChangePassword_RevokesLinkCodes(t *testing.T) {
 }
 
 func TestResetPassword(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	expectPrelude(pool, pwTarget)
 	// Заблокированная учётка: сброс снимает блокировку.
@@ -302,7 +302,7 @@ func TestResetPassword(t *testing.T) {
 }
 
 func TestResetPassword_NotFound(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	expectPrelude(pool, pwTarget)
 	pool.ExpectQuery(getByIDSQL).WithArgs(pgxmock.AnyArg()).
@@ -331,7 +331,7 @@ func TestResetPassword_NotFound(t *testing.T) {
 }
 
 func TestResetPassword_NotLocal(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 
 	expectPrelude(pool, pwTarget)
 	expectGetByID(
@@ -361,7 +361,7 @@ func TestResetPassword_NotLocal(t *testing.T) {
 }
 
 func TestResetPassword_InvalidNew(t *testing.T) {
-	s, _ := newSessions(t, true)
+	s, _ := newSessions(t)
 
 	if err := s.ResetPassword(
 		t.Context(),

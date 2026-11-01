@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"net/http"
 	"net/netip"
 	"strings"
 	"time"
@@ -52,19 +51,18 @@ type SessionDB interface {
 	Begin(context.Context) (pgx.Tx, error)
 }
 
-// Sessions создаёт серверные сессии и cookie для них.
+// Sessions создаёт серверные сессии.
 type Sessions struct {
-	pool   SessionDB
-	now    func() time.Time
-	secure bool
+	pool SessionDB
+	now  func() time.Time
 
 	// LinkCodes отзывает коды привязки Telegram при смене/сбросе пароля.
 	// Реализация появляется в L3.1; до этого nil и шаг отзыва пропускается.
 	LinkCodes LinkCodeRevoker
 }
 
-func NewSessions(pool SessionDB, cookieSecure bool) *Sessions {
-	return &Sessions{pool: pool, now: time.Now, secure: cookieSecure}
+func NewSessions(pool SessionDB) *Sessions {
+	return &Sessions{pool: pool, now: time.Now}
 }
 
 // Create открывает сессию в одной транзакции под блокировкой учётки. presented —
@@ -169,25 +167,6 @@ func (s *Sessions) Create(
 	}
 
 	return token, csrf, nil
-}
-
-// Cookie — сессионная cookie без Domain (host-only).
-func (s *Sessions) Cookie(token string) *http.Cookie {
-	//nolint:gosec // Secure задаётся конфигом (false только для http в разработке)
-	return &http.Cookie{
-		Name: CookieName, Value: token, Path: "/", HttpOnly: true,
-		Secure: s.secure, SameSite: http.SameSiteLaxMode,
-		MaxAge: int(AbsoluteTimeout.Seconds()),
-	}
-}
-
-// ClearCookie удаляет cookie у клиента.
-func (s *Sessions) ClearCookie() *http.Cookie {
-	c := s.Cookie("") //nolint:gosec // см. Cookie
-
-	c.MaxAge = -1
-
-	return c
 }
 
 // Delete удаляет сессию учётки и пишет аудит action в одной транзакции.

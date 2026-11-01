@@ -371,6 +371,512 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "500":
           $ref: "#/components/responses/Internal"
+  /api/v1/lk/users:
+    get:
+      summary: Список учёток
+      description: >-
+        Требуется право users.manage (роль admin). Фильтры: q — подстрока
+        логина, ФИО или e-mail; source — local или ldap; role — admin,
+        editor или viewer; disabled — true или false. Невалидное значение
+        фильтра — 400 invalid_query, неизвестный параметр — 400 unknown_filter.
+        Учётки отсортированы по логину; groups каждой учётки заполнены.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Q"
+        - name: source
+          in: query
+          description: Фильтр по источнику учётки
+          schema:
+            type: string
+            enum: [local, ldap]
+        - name: role
+          in: query
+          description: Фильтр по роли
+          schema:
+            type: string
+            enum: [admin, editor, viewer]
+        - name: disabled
+          in: query
+          description: Фильтр по флагу отключённости
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Страница учёток
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+    post:
+      summary: Создать local-учётку
+      description: >-
+        Требуется право users.manage (роль admin). Источник всегда local;
+        начальный пароль обязателен к смене при первом входе. Логин
+        нормализуется (нижний регистр, без пробелов по краям) и проверяется:
+        3–64 символа [a-z0-9._-] — иначе 422 по полю login. Пароль — 12–128
+        символов (422 по полю password). Роль и полномочия проверяются как
+        в схеме Me (422); каждый ID из groups должен существовать — иначе 422
+        по полю groups. Занятый логин — 409 login_taken. Пароль не возвращается
+        и не попадает в аудит.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreate"
+      responses:
+        "201":
+          description: Учётка создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/users/{user_id}:
+    get:
+      summary: Учётка по ID
+      description: Требуется право users.manage (роль admin).
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "200":
+          description: Учётка; ревизия — в заголовке ETag
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+    put:
+      summary: Полная замена учётки
+      description: >-
+        Требуется право users.manage (роль admin). Заголовок If-Match с ETag
+        из GET обязателен (428 if_match_required; некорректный — 400
+        invalid_if_match; чужая ревизия — 409 version_conflict с актуальными
+        revision и etag). У ldap-учётки меняется только disabled: попытка
+        изменить остальные поля — 422 ldap_immutable. Понижение или отключение
+        последнего включённого local-admin и собственная роль/отключение —
+        409. Отключение учётки отзывает её сессии, API-токены и публичные
+        ссылки.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Учётка изменена; новый ETag
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+    delete:
+      summary: Удалить учётку
+      description: >-
+        Требуется право users.manage (роль admin). Себя удалить нельзя (409
+        self_modification_forbidden); удаление последнего включённого
+        local-admin — 409 last_local_admin. Сессии, API-токены и membership
+        в группах чистит каскад БД; публичные ссылки создателя отзываются;
+        логин остаётся в аудите.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "204":
+          description: Учётка удалена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/users/{user_id}/unlock:
+    post:
+      summary: Снять временную блокировку входа
+      description: >-
+        Требуется право users.manage (роль admin). Обнуляет счётчик неудачных
+        входов и снимает locked_until. Учётка не найдена — 404.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "204":
+          description: Блокировка снята
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/users/{user_id}/sessions:
+    delete:
+      summary: Завершить все сессии учётки
+      description: >-
+        Требуется право users.manage (роль admin). Завершает все сессии
+        учётки, не трогая API-токены. Только по сессии (по Bearer 403
+        session_required). Учётка не найдена — 404.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "204":
+          description: Сессии завершены
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/users/{user_id}/tokens:
+    get:
+      summary: Действующие API-токены учётки
+      description: >-
+        Требуется право users.manage (роль admin). Значения токенов не
+        возвращаются, только префиксы. Учётка не найдена — 404.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "200":
+          description: Токены учётки
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/APIToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/users/{user_id}/tokens/{token_id}:
+    delete:
+      summary: Отозвать API-токен учётки
+      description: >-
+        Требуется право users.manage (роль admin). Неизвестный токен или
+        учётка — 404; повторный отзыв даёт 204.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - name: token_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Токен отозван
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/groups:
+    get:
+      summary: Список групп доступа
+      description: >-
+        Требуется право groups.read (роли admin и editor). Пагинации нет —
+        возвращается полный список, отсортированный по имени. Состав элементов
+        зависит от роли: admin получает полные объекты (схема Group, с
+        revision и created_at), editor — только id и имя (схема GroupListItem,
+        LK-ROLE-05: назначение групп доступно editor).
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: >-
+            Полный список групп; для admin — схемы Group, для editor —
+            GroupListItem.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          anyOf:
+                            - $ref: "#/components/schemas/Group"
+                            - $ref: "#/components/schemas/GroupListItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+    post:
+      summary: Создать группу доступа
+      description: >-
+        Требуется право users.manage (роль admin). Имя обрезается от пробелов
+        по краям и должно быть от 1 до 128 символов — иначе 422 по полю name.
+        Имя уникально без учёта регистра: дубль — 409 name_taken.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupCreate"
+      responses:
+        "201":
+          description: Группа создана
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/groups/{group_id}:
+    get:
+      summary: Группа по ID
+      description: Требуется право users.manage (роль admin).
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GroupID"
+      responses:
+        "200":
+          description: Группа; ревизия — в заголовке ETag
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+    put:
+      summary: Переименовать группу
+      description: >-
+        Требуется право users.manage (роль admin). Заголовок If-Match с ETag
+        из GET обязателен (428 if_match_required; некорректный — 400
+        invalid_if_match; чужая ревизия — 409 version_conflict с актуальными
+        revision и etag). ID и назначения учёток не меняются. Имя уникально
+        без учёта регистра: чужой дубль — 409 name_taken; переименование в
+        собственное имя (в любом регистре) ошибкой не считается, ревизия
+        растёт.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GroupID"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupUpdate"
+      responses:
+        "200":
+          description: Группа переименована; новый ETag
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+    delete:
+      summary: Удалить группу
+      description: >-
+        Требуется право users.manage (роль admin). Группа атомарно снимается
+        со всех учёток (каскад), ревизии затронутых учёток растут; их число
+        сохраняется в аудите. Связи с отчётами и сопоставления LDAP появятся
+        позже. Группы нет или она уже удалена — 404.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GroupID"
+      responses:
+        "204":
+          description: Группа удалена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
 components:
   securitySchemes:
     cookieAuth:
@@ -405,6 +911,22 @@ components:
         ETag и список отклоняются (400 invalid_if_match).
       schema:
         type: string
+    UserID:
+      name: user_id
+      in: path
+      required: true
+      description: Идентификатор учётки
+      schema:
+        type: string
+        format: uuid
+    GroupID:
+      name: group_id
+      in: path
+      required: true
+      description: Идентификатор группы доступа
+      schema:
+        type: string
+        format: uuid
     Limit:
       name: limit
       in: query
@@ -463,6 +985,10 @@ components:
         - validation_failed
         - self_modification_forbidden
         - password_change_required
+        - last_local_admin
+        - login_taken
+        - name_taken
+        - ldap_immutable
     Me:
       type: object
       required:
@@ -668,6 +1194,210 @@ components:
         total:
           type: integer
           minimum: 0
+    UserGroup:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    Group:
+      type: object
+      description: Группа доступа; имя уникально без учёта регистра.
+      required: [id, name, revision, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+          description: Ревизия для If-Match; растёт при переименовании.
+        created_at:
+          type: string
+          format: date-time
+    GroupListItem:
+      type: object
+      description: >-
+        Проекция группы в списке для роли editor: только ID и имя —
+        достаточно, чтобы назначать доступ (LK-ROLE-05).
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    GroupCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: >-
+            Обрезается от пробелов по краям; уникально без учёта регистра.
+    GroupUpdate:
+      type: object
+      additionalProperties: false
+      description: >-
+        Переименование группы; ID и назначения учёток не меняются.
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: >-
+            Обрезается от пробелов по краям; уникально без учёта регистра,
+            собственное имя в другом регистре ошибкой не считается.
+    User:
+      type: object
+      description: >-
+        Учётка для админских чтений (LK-USR-01). permissions — эффективные
+        полномочия роли; stored-набор editor виден только при правке.
+      required:
+        - id
+        - login
+        - display_name
+        - email
+        - source
+        - role
+        - permissions
+        - groups
+        - disabled
+        - locked
+        - telegram_linked
+        - last_login_at
+        - created_at
+        - revision
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        source:
+          type: string
+          enum: [local, ldap]
+          description: >-
+            local — пароль в БД; ldap — учётные данные в AD, изменяемые поля
+            ограничены флагом disabled.
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+        permissions:
+          type: array
+          description: >-
+            Эффективные полномочия (EffectivePermissions): у admin — оба
+            всегда, у editor — назначенные, у viewer — пусто.
+          items:
+            type: string
+            enum: [manage_delivery, publish_reports]
+        groups:
+          type: array
+          description: Группы доступа; у ldap-учётки назначаются сопоставлением с AD.
+          items:
+            $ref: "#/components/schemas/UserGroup"
+        disabled:
+          type: boolean
+        locked:
+          type: boolean
+          description: Действует ли временная блокировка входа (locked_until).
+        telegram_linked:
+          type: boolean
+          description: >-
+            Привязан ли Telegram. До внедрения привязки (L3.1) всегда false —
+            поле-заглушка.
+        last_login_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 0
+          description: Ревизия для If-Match; растёт при каждой административной правке.
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required: [login, display_name, role, password]
+      properties:
+        login:
+          type: string
+          maxLength: 256
+          description: >-
+            Нормализуется (нижний регистр, trim) и проверяется: 3–64 символа
+            [a-z0-9._-].
+        display_name:
+          type: string
+          maxLength: 256
+        email:
+          type: string
+          maxLength: 256
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+        permissions:
+          type: array
+          description: >-
+            Stored-полномочия; назначаются только editor (как в схеме Me).
+          items:
+            type: string
+            enum: [manage_delivery, publish_reports]
+        groups:
+          type: array
+          description: Существующие ID групп доступа; назначаются сразу.
+          items:
+            type: string
+            format: uuid
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          description: >-
+            Начальный пароль; обязателен к смене при первом входе. Не
+            возвращается и в аудит не попадает.
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      description: >-
+        Полная замена изменяемых полей (login и source не меняются); у
+        ldap-учётки применяется только disabled.
+      required: [display_name, email, role, permissions, groups, disabled]
+      properties:
+        display_name:
+          type: string
+          maxLength: 256
+        email:
+          type: string
+          maxLength: 256
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+        permissions:
+          type: array
+          items:
+            type: string
+            enum: [manage_delivery, publish_reports]
+        groups:
+          type: array
+          items:
+            type: string
+            format: uuid
+        disabled:
+          type: boolean
   responses:
     BadRequest:
       description: Некорректный запрос

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"support_bot/internal/api/http/authmw"
+	"support_bot/internal/api/http/dto"
 	"support_bot/internal/auth"
 
 	"github.com/google/uuid"
@@ -66,9 +68,17 @@ func callSess(
 	t.Cleanup(pool.Close)
 	setup(pool)
 
-	s := auth.NewSessions(pool, true)
+	s := auth.NewSessions(pool)
 	h := NewAuthHandler(
-		auth.NewLogin(pool), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+		auth.NewLogin(
+			pool,
+		),
+		s,
+		nil,
+		"",
+		true,
+		1024,
+		slog.New(slog.DiscardHandler),
 	)
 	req := httptest.NewRequest(method, target, http.NoBody)
 
@@ -87,7 +97,7 @@ func callSess(
 	mux.HandleFunc("POST /api/v1/auth/logout", h.Logout)
 	mux.Handle(
 		"GET /api/v1/auth/me",
-		s.Authenticate(
+		authmw.Authenticate(s,
 			nil,
 			slog.New(slog.DiscardHandler),
 		)(
@@ -96,7 +106,7 @@ func callSess(
 	)
 	mux.Handle(
 		"GET /api/v1/auth/sessions",
-		s.Authenticate(
+		authmw.Authenticate(s,
 			nil,
 			slog.New(slog.DiscardHandler),
 		)(
@@ -105,11 +115,11 @@ func callSess(
 	)
 	mux.Handle(
 		"DELETE /api/v1/auth/sessions/{session_id}",
-		s.Authenticate(
+		authmw.Authenticate(s,
 			nil,
 			slog.New(slog.DiscardHandler),
 		)(
-			auth.CSRF("")(http.HandlerFunc(h.DeleteSession)),
+			authmw.CSRF("")(http.HandlerFunc(h.DeleteSession)),
 		),
 	)
 	mux.ServeHTTP(rec, req)
@@ -186,7 +196,7 @@ func TestMe(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 
-	var got meResponse
+	var got dto.MeResponse
 
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
@@ -214,7 +224,7 @@ func TestListSessions(t *testing.T) {
 	}
 
 	var got struct {
-		Items []sessionInfo `json:"items"`
+		Items []dto.Session `json:"items"`
 		Total int           `json:"total"`
 	}
 
@@ -290,12 +300,13 @@ func TestMe_Token(t *testing.T) {
 		),
 		)
 
-	s := auth.NewSessions(p, true)
+	s := auth.NewSessions(p)
 	h := NewAuthHandler(
 		auth.NewLogin(p),
 		s,
 		nil,
 		"",
+		true,
 		1024,
 		slog.New(slog.DiscardHandler),
 	)
@@ -303,7 +314,9 @@ func TestMe_Token(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+tok)
 
 	rec := httptest.NewRecorder()
-	s.Authenticate(nil, slog.New(slog.DiscardHandler))(http.HandlerFunc(h.Me)).
+	authmw.Authenticate(s, nil, slog.New(slog.DiscardHandler))(
+		http.HandlerFunc(h.Me),
+	).
 		ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK ||

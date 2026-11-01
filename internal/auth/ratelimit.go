@@ -2,13 +2,9 @@ package auth
 
 import (
 	"context"
-	"net/http"
 	"net/netip"
-	"strconv"
 	"sync"
 	"time"
-
-	"support_bot/internal/pkg/httplib"
 )
 
 // RateLimiter — скользящее окно по IP в памяти процесса.
@@ -97,27 +93,5 @@ func (rl *RateLimiter) Run(ctx context.Context) {
 		case <-t.C:
 			rl.Cleanup()
 		}
-	}
-}
-
-func Middleware(
-	rl *RateLimiter,
-	trusted []netip.Prefix,
-) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if ok, retry := rl.Allow(ClientIP(r, trusted)); !ok {
-				w.Header().
-					Set("Retry-After", strconv.Itoa(int(retry.Seconds())))
-				httplib.NewHTTPError(
-					http.StatusTooManyRequests, "rate_limited",
-					"too many attempts, retry later",
-				).WriteCtx(w, r)
-
-				return
-			}
-
-			next.ServeHTTP(w, r)
-		})
 	}
 }

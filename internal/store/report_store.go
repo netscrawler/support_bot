@@ -529,152 +529,223 @@ func (s *ReportStore) createWithPool(
 	var reportID int32
 
 	err := ExecTx(ctx, pool, func(q *sqlcgen.Queries) error {
-		exists, err := q.ReportExistsByName(ctx, rep.Name)
+		id, err := s.createReportRow(ctx, q, rep)
 		if err != nil {
-			return fmt.Errorf("check report exists: %w", err)
+			return err
 		}
 
-		if exists {
-			return models.ErrAlreadyExist
+		reportID = id
+
+		if err := s.linkQueries(ctx, q, reportID, rep.Queries); err != nil {
+			return err
 		}
 
-		var pipelineID *int64
-
-		if rep.Pipeline != nil {
-			id, pErr := s.createPipeline(ctx, q, rep.Pipeline)
-			if pErr != nil {
-				return fmt.Errorf("create pipeline: %w", pErr)
-			}
-
-			pipelineID = &id
+		if err := s.linkExports(ctx, q, reportID, rep.Exports); err != nil {
+			return err
 		}
 
-		evalID, err := s.getOrCreateEvaluation(ctx, q, rep.Evaluation)
-		if err != nil {
-			return fmt.Errorf("process evaluation: %w", err)
+		if err := s.linkCrons(ctx, q, reportID, rep.Crons); err != nil {
+			return err
 		}
 
-		reportID, err = q.CreateReport(ctx, sqlcgen.CreateReportParams{
-			Name:         rep.Name,
-			Title:        rep.Title,
-			EvalID:       evalID,
-			PipelineID:   pipelineID,
-			AccessFromLk: rep.AccessFromLK,
-			Active:       rep.Active,
-			Dedup:        rep.Dedup,
-			DefaultPeriod: string(
-				cmp.Or(rep.DefaultPeriod, models.PeriodToday),
-			),
-		})
-		if err != nil {
-			return fmt.Errorf("create report: %w", err)
-		}
-
-		for _, query := range rep.Queries {
-			qID, err := s.getOrCreateQuery(ctx, q, query)
-			if err != nil {
-				return fmt.Errorf("process query %q: %w", query.Title, err)
-			}
-
-			if err := q.LinkQueryToReport(
-				ctx,
-				sqlcgen.LinkQueryToReportParams{
-					ReportID: reportID,
-					QueryID:  qID,
-				},
-			); err != nil {
-				return fmt.Errorf("link query %d: %w", qID, err)
-			}
-		}
-
-		for _, export := range rep.Exports {
-			formatID, err := s.getOrCreateExportFormat(ctx, q, export.Format)
-			if err != nil {
-				return fmt.Errorf(
-					"process export format %q: %w",
-					export.Format,
-					err,
-				)
-			}
-
-			sortOrder, err := json.Marshal(export.Order)
-			if err != nil {
-				return fmt.Errorf("marshal export order: %w", err)
-			}
-
-			if err := q.LinkExportToReport(
-				ctx,
-				sqlcgen.LinkExportToReportParams{
-					ReportID:  &reportID,
-					FormatID:  &formatID,
-					FileName:  export.FileName,
-					SortOrder: sortOrder,
-				},
-			); err != nil {
-				return fmt.Errorf("link export: %w", err)
-			}
-
-			if export.Template != nil {
-				tmplID, err := s.getOrCreateTemplate(ctx, q, *export.Template)
-				if err != nil {
-					return fmt.Errorf(
-						"process template %q: %w",
-						export.Template.Title,
-						err,
-					)
-				}
-
-				if err := q.LinkTemplateToReport(
-					ctx,
-					sqlcgen.LinkTemplateToReportParams{
-						ReportID:   reportID,
-						TemplateID: tmplID,
-					},
-				); err != nil {
-					return fmt.Errorf("link template: %w", err)
-				}
-			}
-		}
-
-		for _, cron := range rep.Crons {
-			cID, err := s.getOrCreateCron(ctx, q, cron)
-			if err != nil {
-				return fmt.Errorf("process cron %q: %w", cron.Name, err)
-			}
-
-			if err := q.LinkCronToReport(
-				ctx,
-				sqlcgen.LinkCronToReportParams{ReportID: reportID, CronID: cID},
-			); err != nil {
-				return fmt.Errorf("link cron %d: %w", cID, err)
-			}
-		}
-
-		for _, recipient := range rep.Recipients {
-			rID, err := s.getOrCreateRecipient(ctx, q, recipient)
-			if err != nil {
-				return fmt.Errorf(
-					"process recipient %q: %w",
-					recipient.Name,
-					err,
-				)
-			}
-
-			if err := q.LinkRecipientToReport(
-				ctx,
-				sqlcgen.LinkRecipientToReportParams{
-					ReportID:    &reportID,
-					RecipientID: &rID,
-				},
-			); err != nil {
-				return fmt.Errorf("link recipient %d: %w", rID, err)
-			}
-		}
-
-		return nil
+		return s.linkRecipients(ctx, q, reportID, rep.Recipients)
 	})
 
 	return int64(reportID), err
+}
+
+// createReportRow проверяет уникальность имени, создаёт пайплайн и evaluation
+// и вставляет строку отчёта; связки с сущностями делает createWithPool.
+func (s *ReportStore) createReportRow(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	rep models.Report,
+) (int32, error) {
+	exists, err := q.ReportExistsByName(ctx, rep.Name)
+	if err != nil {
+		return 0, fmt.Errorf("check report exists: %w", err)
+	}
+
+	if exists {
+		return 0, models.ErrAlreadyExist
+	}
+
+	var pipelineID *int64
+
+	if rep.Pipeline != nil {
+		id, pErr := s.createPipeline(ctx, q, rep.Pipeline)
+		if pErr != nil {
+			return 0, fmt.Errorf("create pipeline: %w", pErr)
+		}
+
+		pipelineID = &id
+	}
+
+	evalID, err := s.getOrCreateEvaluation(ctx, q, rep.Evaluation)
+	if err != nil {
+		return 0, fmt.Errorf("process evaluation: %w", err)
+	}
+
+	reportID, err := q.CreateReport(ctx, sqlcgen.CreateReportParams{
+		Name:         rep.Name,
+		Title:        rep.Title,
+		EvalID:       evalID,
+		PipelineID:   pipelineID,
+		AccessFromLk: rep.AccessFromLK,
+		Active:       rep.Active,
+		Dedup:        rep.Dedup,
+		DefaultPeriod: string(
+			cmp.Or(rep.DefaultPeriod, models.PeriodToday),
+		),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("create report: %w", err)
+	}
+
+	return reportID, nil
+}
+
+// linkQueries создаёт или переиспользует запросы отчёта и привязывает их к нему.
+func (s *ReportStore) linkQueries(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	reportID int32,
+	queries []models.Card,
+) error {
+	for _, query := range queries {
+		qID, err := s.getOrCreateQuery(ctx, q, query)
+		if err != nil {
+			return fmt.Errorf("process query %q: %w", query.Title, err)
+		}
+
+		if err := q.LinkQueryToReport(
+			ctx,
+			sqlcgen.LinkQueryToReportParams{
+				ReportID: reportID,
+				QueryID:  qID,
+			},
+		); err != nil {
+			return fmt.Errorf("link query %d: %w", qID, err)
+		}
+	}
+
+	return nil
+}
+
+// linkExports создаёт или переиспользует форматы экспорта, привязывает их
+// к отчёту вместе с шаблонами.
+func (s *ReportStore) linkExports(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	reportID int32,
+	exports []models.Export,
+) error {
+	for _, export := range exports {
+		formatID, err := s.getOrCreateExportFormat(ctx, q, export.Format)
+		if err != nil {
+			return fmt.Errorf(
+				"process export format %q: %w",
+				export.Format,
+				err,
+			)
+		}
+
+		sortOrder, err := json.Marshal(export.Order)
+		if err != nil {
+			return fmt.Errorf("marshal export order: %w", err)
+		}
+
+		if err := q.LinkExportToReport(
+			ctx,
+			sqlcgen.LinkExportToReportParams{
+				ReportID:  &reportID,
+				FormatID:  &formatID,
+				FileName:  export.FileName,
+				SortOrder: sortOrder,
+			},
+		); err != nil {
+			return fmt.Errorf("link export: %w", err)
+		}
+
+		if export.Template != nil {
+			tmplID, err := s.getOrCreateTemplate(ctx, q, *export.Template)
+			if err != nil {
+				return fmt.Errorf(
+					"process template %q: %w",
+					export.Template.Title,
+					err,
+				)
+			}
+
+			if err := q.LinkTemplateToReport(
+				ctx,
+				sqlcgen.LinkTemplateToReportParams{
+					ReportID:   reportID,
+					TemplateID: tmplID,
+				},
+			); err != nil {
+				return fmt.Errorf("link template: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+// linkCrons создаёт или переиспользует кроны отчёта и привязывает их к нему.
+func (s *ReportStore) linkCrons(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	reportID int32,
+	crons []models.Cron,
+) error {
+	for _, cron := range crons {
+		cID, err := s.getOrCreateCron(ctx, q, cron)
+		if err != nil {
+			return fmt.Errorf("process cron %q: %w", cron.Name, err)
+		}
+
+		if err := q.LinkCronToReport(
+			ctx,
+			sqlcgen.LinkCronToReportParams{ReportID: reportID, CronID: cID},
+		); err != nil {
+			return fmt.Errorf("link cron %d: %w", cID, err)
+		}
+	}
+
+	return nil
+}
+
+// linkRecipients создаёт или переиспользует получателей отчёта и привязывает
+// их к нему.
+func (s *ReportStore) linkRecipients(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	reportID int32,
+	recipients []models.Recipient,
+) error {
+	for _, recipient := range recipients {
+		rID, err := s.getOrCreateRecipient(ctx, q, recipient)
+		if err != nil {
+			return fmt.Errorf(
+				"process recipient %q: %w",
+				recipient.Name,
+				err,
+			)
+		}
+
+		if err := q.LinkRecipientToReport(
+			ctx,
+			sqlcgen.LinkRecipientToReportParams{
+				ReportID:    &reportID,
+				RecipientID: &rID,
+			},
+		); err != nil {
+			return fmt.Errorf("link recipient %d: %w", rID, err)
+		}
+	}
+
+	return nil
 }
 
 func (s *ReportStore) getOrCreateEvaluation(

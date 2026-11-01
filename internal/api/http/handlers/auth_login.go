@@ -6,19 +6,22 @@ import (
 	"net/http"
 	"net/netip"
 
-	"support_bot/internal/audit"
+	"support_bot/internal/api/http/authmw"
+	"support_bot/internal/api/http/dto"
+	"support_bot/internal/api/http/errors"
 	"support_bot/internal/auth"
 	"support_bot/internal/pkg/httplib"
 )
 
 // AuthHandler обслуживает маршруты /api/v1/auth.
 type AuthHandler struct {
-	login    *auth.Login
-	sessions *auth.Sessions
-	trusted  []netip.Prefix
-	origin   string
-	maxBody  int64
-	log      *slog.Logger
+	login        *auth.Login
+	sessions     *auth.Sessions
+	trusted      []netip.Prefix
+	origin       string
+	cookieSecure bool
+	maxBody      int64
+	log          *slog.Logger
 }
 
 func NewAuthHandler(
@@ -26,51 +29,18 @@ func NewAuthHandler(
 	sessions *auth.Sessions,
 	trusted []netip.Prefix,
 	publicOrigin string,
+	cookieSecure bool,
 	maxBody int64,
 	log *slog.Logger,
 ) *AuthHandler {
 	return &AuthHandler{
-		login:    login,
-		sessions: sessions,
-		trusted:  trusted,
-		origin:   publicOrigin,
-		maxBody:  maxBody,
-		log:      log,
-	}
-}
-
-type loginRequest struct {
-	Login    string `json:"login"`
-	Password string `json:"password"`
-}
-
-// meResponse — профиль текущей учётки.
-type meResponse struct {
-	ID                 string   `json:"id"`
-	Login              string   `json:"login"`
-	DisplayName        string   `json:"display_name"`
-	Email              string   `json:"email"`
-	Source             string   `json:"source"`
-	Role               string   `json:"role"`
-	Permissions        []string `json:"permissions"`
-	Groups             []string `json:"groups"`
-	TelegramLinked     bool     `json:"telegram_linked"`
-	CSRFToken          *string  `json:"csrf_token"`
-	MustChangePassword bool     `json:"must_change_password"`
-}
-
-func newMeResponse(p auth.Principal) meResponse {
-	var csrf *string
-
-	if p.Method != audit.MethodToken {
-		csrf = &p.CSRFToken
-	}
-
-	return meResponse{
-		ID: p.AccountID.String(), Login: p.Login, DisplayName: p.DisplayName,
-		Email: p.Email, Source: p.Source, Role: p.Role,
-		Permissions: p.Permissions, Groups: []string{},
-		CSRFToken: csrf, MustChangePassword: p.MustChangePassword,
+		login:        login,
+		sessions:     sessions,
+		trusted:      trusted,
+		origin:       publicOrigin,
+		cookieSecure: cookieSecure,
+		maxBody:      maxBody,
+		log:          log,
 	}
 }
 
@@ -85,7 +55,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, herr := httplib.Decode[loginRequest](r, h.maxBody)
+	req, herr := httplib.Decode[dto.LoginRequest](r, h.maxBody)
 	if herr != nil {
 		herr.WriteCtx(w, r)
 
@@ -93,14 +63,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	ip := auth.ClientIP(r, h.trusted)
+	ip := authmw.ClientIP(r, h.trusted)
 
 	acc, err := h.login.Check(ctx, req.Login, req.Password, ip)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
-		httplib.NewHTTPError(
-			http.StatusUnauthorized, "invalid_credentials",
-			"invalid login or password",
-		).WriteCtx(w, r)
+		httperrors.InvalidCredentials("invalid login or password").
+			WriteCtx(w, r)
 
 		return
 	}
@@ -132,12 +100,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.SetCookie(w, h.sessions.Cookie(token))
+	http.SetCookie(w, authmw.SessionCookie(token, h.cookieSecure))
 
 	if err := httplib.RespondJSON(
 		w,
 		http.StatusOK,
-		newMeResponse(auth.Principal{
+		dto.Me(auth.Principal{
 			AccountID:   acc.ID,
 			Login:       acc.Login,
 			DisplayName: acc.DisplayName,

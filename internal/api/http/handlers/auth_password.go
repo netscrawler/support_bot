@@ -5,61 +5,31 @@ import (
 	"log/slog"
 	"net/http"
 
+	"support_bot/internal/api/http/authmw"
+	"support_bot/internal/api/http/dto"
+	"support_bot/internal/api/http/errors"
 	"support_bot/internal/audit"
 	"support_bot/internal/auth"
-	"support_bot/internal/models"
 	"support_bot/internal/pkg/httplib"
-
-	"github.com/google/uuid"
 )
-
-type changePasswordRequest struct {
-	CurrentPassword string `json:"current_password"`
-	NewPassword     string `json:"new_password"`
-}
-
-type resetPasswordRequest struct {
-	NewPassword string `json:"new_password"`
-}
-
-// invalidNewPassword — 422 с полем new_password; границы пароля из ТЗ.
-func invalidNewPassword() *httplib.HTTPError {
-	e := httplib.NewHTTPError(
-		http.StatusUnprocessableEntity,
-		"validation_failed",
-		"request validation failed",
-	)
-
-	e.Fields = []httplib.FieldError{
-		{
-			Field:   "new_password",
-			Code:    "length",
-			Message: "new_password must be 12 to 128 characters and at most 512 bytes",
-		},
-	}
-
-	return e
-}
 
 // ChangePassword меняет пароль текущей учётки. Только по сессии: текущая
 // сессия заменяется новой (новая cookie и CSRF), остальные завершаются.
 func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	p, ok := auth.PrincipalFrom(ctx)
+	p, ok := principal(w, r)
 	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
 		return
 	}
 
 	if p.Method != audit.MethodSession {
-		auth.ErrSessionRequired.WriteCtx(w, r)
+		authmw.ErrSessionRequired.WriteCtx(w, r)
 
 		return
 	}
 
-	req, herr := httplib.Decode[changePasswordRequest](r, h.maxBody)
+	req, herr := httplib.Decode[dto.ChangePasswordRequest](r, h.maxBody)
 	if herr != nil {
 		herr.WriteCtx(w, r)
 
@@ -71,38 +41,34 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		p.AccountID,
 		req.CurrentPassword,
 		req.NewPassword,
-		auth.ClientIP(r, h.trusted),
+		authmw.ClientIP(r, h.trusted),
 		r.UserAgent(),
 	)
 	switch {
 	case errors.Is(err, auth.ErrInvalidCredentials):
-		httplib.NewHTTPError(
-			http.StatusUnauthorized, "invalid_credentials",
-			"invalid current password",
-		).WriteCtx(w, r)
-
-		return
-
-	case errors.Is(err, auth.ErrPasswordTooShort),
-		errors.Is(err, auth.ErrPasswordTooLong),
-		errors.Is(err, auth.ErrPasswordInvalid):
-		invalidNewPassword().WriteCtx(w, r)
+		httperrors.InvalidCredentials("invalid current password").WriteCtx(w, r)
 
 		return
 
 	case err != nil:
+		if herr, ok := httperrors.FromDomain(err); ok {
+			herr.WriteCtx(w, r)
+
+			return
+		}
+
 		h.log.ErrorContext(ctx, "change password", slog.Any("error", err))
 		httplib.ErrInternal.WriteCtx(w, r)
 
 		return
 	}
 
-	http.SetCookie(w, h.sessions.Cookie(token))
+	http.SetCookie(w, authmw.SessionCookie(token, h.cookieSecure))
 
 	if err := httplib.RespondJSON(
 		w,
 		http.StatusOK,
-		newMeResponse(auth.Principal{
+		dto.Me(auth.Principal{
 			Method:      audit.MethodSession,
 			AccountID:   acc.ID,
 			Login:       acc.Login,
@@ -127,31 +93,24 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	p, ok := auth.PrincipalFrom(ctx)
+	p, ok := principal(w, r)
 	if !ok {
-		httplib.ErrUnauthorized.WriteCtx(w, r)
-
 		return
 	}
 
-	id, err := uuid.Parse(r.PathValue("user_id"))
-	if err != nil {
-		httplib.ErrNotFound.WriteCtx(w, r)
-
+	id, ok := pathUUID(w, r, "user_id")
+	if !ok {
 		return
 	}
 
 	if id == p.AccountID {
-		httplib.NewHTTPError(
-			http.StatusConflict,
-			"self_modification_forbidden",
-			"use password change with the current password instead",
-		).WriteCtx(w, r)
+		httperrors.SelfModification("use password change with the current password instead").
+			WriteCtx(w, r)
 
 		return
 	}
 
-	req, herr := httplib.Decode[resetPasswordRequest](r, h.maxBody)
+	req, herr := httplib.Decode[dto.ResetPasswordRequest](r, h.maxBody)
 	if herr != nil {
 		herr.WriteCtx(w, r)
 
@@ -159,17 +118,14 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.sessions.ResetPassword(ctx, id, req.NewPassword); err != nil {
-		switch {
-		case errors.Is(err, models.ErrNotFound):
-			httplib.ErrNotFound.WriteCtx(w, r)
-		case errors.Is(err, auth.ErrPasswordTooShort),
-			errors.Is(err, auth.ErrPasswordTooLong),
-			errors.Is(err, auth.ErrPasswordInvalid):
-			invalidNewPassword().WriteCtx(w, r)
-		default:
-			h.log.ErrorContext(ctx, "reset password", slog.Any("error", err))
-			httplib.ErrInternal.WriteCtx(w, r)
+		if herr, ok := httperrors.FromDomain(err); ok {
+			herr.WriteCtx(w, r)
+
+			return
 		}
+
+		h.log.ErrorContext(ctx, "reset password", slog.Any("error", err))
+		httplib.ErrInternal.WriteCtx(w, r)
 
 		return
 	}

@@ -55,6 +55,14 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type AccessGroup struct {
+	ID        pgtype.UUID
+	Name      string
+	NameNorm  string
+	CreatedAt pgtype.Timestamptz
+	Revision  int64
+}
+
 type Account struct {
 	ID                 pgtype.UUID
 	Login              string
@@ -71,6 +79,11 @@ type Account struct {
 	LastLoginAt        pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	Revision           int64
+}
+
+type AccountGroup struct {
+	AccountID pgtype.UUID
+	GroupID   pgtype.UUID
 }
 
 type ApiToken struct {

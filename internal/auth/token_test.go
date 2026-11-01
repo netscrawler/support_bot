@@ -4,10 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"log/slog"
-	"net/http"
-	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,157 +44,6 @@ func expectTokenRow(
 	)
 }
 
-// tokenCase прогоняет запрос с заголовком Authorization (и опционально cookie) через Authenticate.
-func tokenCase(
-	t *testing.T,
-	pool pgxmock.PgxPoolIface,
-	s *Sessions,
-	authz, cookie string,
-) (*httptest.ResponseRecorder, *Principal, *audit.Actor) {
-	t.Helper()
-
-	var (
-		p *Principal
-		a *audit.Actor
-	)
-
-	h := s.Authenticate(nil, slog.New(slog.DiscardHandler))(
-		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			pr, _ := PrincipalFrom(r.Context())
-			ac, _ := audit.ActorFrom(r.Context())
-
-			p, a = &pr, &ac
-		}),
-	)
-
-	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
-	r.Header.Set("Authorization", authz)
-
-	if cookie != "" {
-		r.AddCookie(&http.Cookie{Name: CookieName, Value: cookie})
-	}
-
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-
-	if err := pool.ExpectationsWereMet(); err != nil {
-		t.Fatal(err)
-	}
-
-	return w, p, a
-}
-
-func TestAuthenticate_Bearer(t *testing.T) {
-	s, pool := newSessions(t, true)
-	id := uuid.New()
-
-	expectTokenRow(
-		pool,
-		id,
-		time.Hour,
-		ts(-time.Second),
-		pgtype.Timestamptz{},
-		false,
-	)
-
-	w, p, a := tokenCase(t, pool, s, "bearer "+rawToken, "")
-	if w.Code != http.StatusOK || p == nil {
-		t.Fatalf("code=%d p=%v", w.Code, p)
-	}
-
-	if p.Method != audit.MethodToken || p.TokenID != id ||
-		p.SessionID != uuid.Nil ||
-		p.CSRFToken != "" ||
-		p.Role != "editor" ||
-		!slices.Equal(p.Permissions, []string{"publish_reports"}) ||
-		a.Method != audit.MethodToken ||
-		a.ID != id {
-		t.Fatalf("principal=%+v actor=%+v", p, a)
-	}
-}
-
-func TestAuthenticate_BearerRejected(t *testing.T) {
-	tests := []struct {
-		name     string
-		expires  time.Duration
-		revoked  pgtype.Timestamptz
-		disabled bool
-	}{
-		{"expired 1s ago", -time.Second, pgtype.Timestamptz{}, false},
-		{"expires exactly now", 0, pgtype.Timestamptz{}, false},
-		{"revoked", time.Hour, ts(-time.Minute), false},
-		{"disabled", time.Hour, pgtype.Timestamptz{}, true},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s, pool := newSessions(t, true)
-
-			expectTokenRow(
-				pool,
-				uuid.New(),
-				tc.expires,
-				ts(-time.Second),
-				tc.revoked,
-				tc.disabled,
-			)
-
-			if w, p, _ := tokenCase(
-				t,
-				pool,
-				s,
-				"Bearer "+rawToken,
-				"",
-			); w.Code != http.StatusUnauthorized ||
-				p != nil {
-				t.Fatalf("code=%d p=%v", w.Code, p)
-			}
-		})
-	}
-}
-
-func TestAuthenticate_BearerUnknownAndMalformed(t *testing.T) {
-	s, pool := newSessions(t, true)
-	pool.ExpectQuery(getTokSQL).
-		WithArgs(HashToken(rawToken)).
-		WillReturnError(pgx.ErrNoRows)
-
-	// Без cookie сессия не запрашивается: ожидаемый запрос ровно один.
-	if w, _, _ := tokenCase(
-		t,
-		pool,
-		s,
-		"Bearer "+rawToken,
-		"",
-	); w.Code != http.StatusUnauthorized {
-		t.Fatalf("unknown: code=%d", w.Code)
-	}
-
-	for _, h := range []string{"Basic xxx", "Bearer", "Bearer ", "Bearer nope"} {
-		s, pool := newSessions(t, true) // любой запрос в БД провалит тест
-
-		if w, _, _ := tokenCase(
-			t,
-			pool,
-			s,
-			h,
-			"",
-		); w.Code != http.StatusUnauthorized {
-			t.Fatalf("%q: code=%d", h, w.Code)
-		}
-	}
-}
-
-func TestAuthenticate_BearerAndCookie(t *testing.T) {
-	s, pool := newSessions(t, true)
-
-	w, p, _ := tokenCase(t, pool, s, "Bearer "+rawToken, "tok")
-	if w.Code != http.StatusBadRequest || p != nil ||
-		!strings.Contains(w.Body.String(), "ambiguous_auth") {
-		t.Fatalf("code=%d body=%s", w.Code, w.Body)
-	}
-}
-
 func TestLookupToken_Touch(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -212,7 +57,7 @@ func TestLookupToken_Touch(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s, pool := newSessions(t, true)
+			s, pool := newSessions(t)
 			id := uuid.New()
 
 			expectTokenRow(
@@ -244,34 +89,6 @@ func TestLookupToken_Touch(t *testing.T) {
 	}
 }
 
-func TestBearer_PostWithoutCSRF(t *testing.T) {
-	s, pool := newSessions(t, true)
-
-	expectTokenRow(
-		pool,
-		uuid.New(),
-		time.Hour,
-		ts(-time.Second),
-		pgtype.Timestamptz{},
-		false,
-	)
-
-	h := s.Authenticate(nil, slog.New(slog.DiscardHandler))(
-		CSRF("https://lk.example.com")(
-			http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
-		),
-	)
-	r := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
-	r.Header.Set("Authorization", "Bearer "+rawToken)
-
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("code=%d", w.Code)
-	}
-}
-
 const (
 	countTokSQL  = "select count\\(\\*\\) from api_tokens"
 	insertTokSQL = "insert into api_tokens"
@@ -286,7 +103,7 @@ func tokenCtx(acc uuid.UUID) context.Context {
 }
 
 func TestCreateToken(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 	acc := uuid.New()
 
 	expectPrelude(pool, acc)
@@ -339,7 +156,7 @@ func TestCreateToken(t *testing.T) {
 }
 
 func TestCreateToken_Limit(t *testing.T) {
-	s, pool := newSessions(t, true)
+	s, pool := newSessions(t)
 	acc := uuid.New()
 
 	expectPrelude(pool, acc)
@@ -396,7 +213,7 @@ func TestRevokeToken(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s, pool := newSessions(t, true)
+			s, pool := newSessions(t)
 			tc.setup(pool)
 
 			got, err := s.RevokeToken(tokenCtx(acc), acc, id)

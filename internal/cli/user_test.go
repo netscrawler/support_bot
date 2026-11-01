@@ -44,7 +44,8 @@ func expectInsertAccount(pool pgxmock.PgxPoolIface) *pgxmock.ExpectedQuery {
 
 	return pool.ExpectQuery("insert into accounts").WithArgs(
 		pgxmock.AnyArg(),
-		"admin", "Имя", "a@b.c", "local", "admin", hashOK, true,
+		"admin", "Имя", "a@b.c", "local", "admin", hashOK,
+		[]string{}, true,
 	)
 }
 

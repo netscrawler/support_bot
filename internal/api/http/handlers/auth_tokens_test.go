@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"support_bot/internal/api/http/authmw"
 	"support_bot/internal/auth"
 
 	"github.com/google/uuid"
@@ -45,13 +46,21 @@ func callTok(
 	expectLookup(pool)
 	setup(pool)
 
-	s := auth.NewSessions(pool, true)
+	s := auth.NewSessions(pool)
 	h := NewAuthHandler(
-		auth.NewLogin(pool), s, nil, "", 1024, slog.New(slog.DiscardHandler),
+		auth.NewLogin(
+			pool,
+		),
+		s,
+		nil,
+		"",
+		true,
+		1024,
+		slog.New(slog.DiscardHandler),
 	)
 	wrap := func(f http.HandlerFunc) http.Handler {
-		return s.Authenticate(nil, slog.New(slog.DiscardHandler))(
-			auth.CSRF("")(f),
+		return authmw.Authenticate(s, nil, slog.New(slog.DiscardHandler))(
+			authmw.CSRF("")(f),
 		)
 	}
 	mux := http.NewServeMux()
