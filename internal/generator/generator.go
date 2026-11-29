@@ -139,7 +139,11 @@ func (g *Generator) generate(
 	report models.Report,
 ) (data models.Dataset, res []models.Data, approve bool, err error) {
 	l := g.log
-	l.DebugContext(ctx, "start generating report", slog.Any("report", report))
+	l.DebugContext(
+		ctx,
+		"start generating report",
+		slog.String("report", report.Name),
+	)
 
 	p := cmp.Or(report.Period, report.DefaultPeriod, models.PeriodToday)
 
@@ -157,7 +161,7 @@ func (g *Generator) generate(
 				ctx,
 				"resolving query params",
 				slog.Any("error", resolveErr),
-				slog.Any("query", q),
+				slog.String("query", q.Title),
 			)
 		}
 

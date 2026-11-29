@@ -43,7 +43,7 @@ func NewManager(
 	}
 }
 
-func (m *Manager) NewPlugin(plug string) (*Plugin, error) {
+func (m *Manager) NewPlugin(ctx context.Context, plug string) (*Plugin, error) {
 	// создаем конфигурацию runtime из AllowedModules
 	runtimeCfg := &RuntimeConfig{
 		AllowedModules: m.config.AllowedModules,
@@ -53,7 +53,7 @@ func (m *Manager) NewPlugin(plug string) (*Plugin, error) {
 
 	// создаем новый экземпляр Lua-плагина
 	// при этом загружается и выполняется Lua-скрипт
-	plugin, err := NewLuaPlugin(plug, runtimeCfg, m.plugSTD)
+	plugin, err := NewLuaPlugin(ctx, plug, runtimeCfg, m.plugSTD)
 	if err != nil {
 		return new(Plugin), fmt.Errorf("failed to create plugin: %w", err)
 	}
@@ -70,5 +70,5 @@ func (m *Manager) NewPluginFromName(
 		return nil, err
 	}
 
-	return m.NewPlugin(plugStr)
+	return m.NewPlugin(ctx, plugStr)
 }

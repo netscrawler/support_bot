@@ -2,6 +2,7 @@ package generator
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -9,6 +10,53 @@ import (
 
 	"support_bot/internal/models"
 )
+
+type failedParamEvaluator struct{ fakeEvaluator }
+
+func (failedParamEvaluator) EvalStr(
+	context.Context,
+	string,
+	time.Time,
+	time.Time,
+) (string, error) {
+	return "", errors.New("bad parameter")
+}
+
+func TestGenerate_DoesNotLogSourceSecret(t *testing.T) {
+	var logs strings.Builder
+
+	g := &Generator{
+		clct: fakeCollector{},
+		eval: failedParamEvaluator{},
+		log: slog.New(
+			slog.NewTextHandler(
+				&logs,
+				&slog.HandlerOptions{Level: slog.LevelDebug},
+			),
+		),
+	}
+	report := models.Report{
+		Name: "daily",
+		Queries: []models.Card{{
+			Title: "orders", Secret: "source-secret-value",
+			RawParams: []byte(`{"filter":"=bad"}`),
+		}},
+	}
+
+	_, _, _, err := g.generate(t.Context(), report)
+	if err != nil {
+		t.Fatalf("generate() changed parameter-error behavior: %v", err)
+	}
+
+	if strings.Contains(logs.String(), "source-secret-value") {
+		t.Fatalf("source secret leaked to logs: %s", logs.String())
+	}
+
+	if !strings.Contains(logs.String(), "daily") ||
+		!strings.Contains(logs.String(), "orders") {
+		t.Fatalf("report and query names missing from logs: %s", logs.String())
+	}
+}
 
 type fakeCollector struct {
 	data models.Dataset

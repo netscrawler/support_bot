@@ -1,13 +1,41 @@
 package lua_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	plugins "support_bot/internal/processor/lua"
 	"support_bot/internal/processor/lua/stdlib"
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestLuaPlugin_LoadStopsOnContextDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+
+	_, err := plugins.NewLuaPlugin(ctx,
+		"while true do end; function process(input) return input end",
+		plugins.DefaultRuntimeConfig(), nil,
+	)
+	require.ErrorContains(t, err, "context deadline exceeded")
+}
+
+func TestLuaPlugin_ExecuteStopsOnContextDeadline(t *testing.T) {
+	plugin, err := plugins.NewLuaPlugin(
+		t.Context(),
+		"function process(input) while true do end end",
+		plugins.DefaultRuntimeConfig(), nil,
+	)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+
+	_, err = plugin.Execute(ctx, nil)
+	require.ErrorContains(t, err, "context deadline exceeded")
+}
 
 func TestLuaPlugin_Execute(t *testing.T) {
 	t.Parallel()
@@ -44,6 +72,7 @@ end
 `
 
 		plugin, err := plugins.NewLuaPlugin(
+			t.Context(),
 			plug,
 			plugins.DefaultRuntimeConfig(),
 			&stdlib.STD{},
@@ -131,6 +160,7 @@ end
 
 		std := stdlib.NewSTD(stdlib.RateLimit{})
 		plugin, err := plugins.NewLuaPlugin(
+			t.Context(),
 			plug,
 			plugins.DefaultRuntimeConfig(),
 			std,

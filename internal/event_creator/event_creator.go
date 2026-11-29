@@ -171,7 +171,7 @@ func (e *EventCreator) getByCronName(
 		events, ok := e.cache[ev.CronName]
 		if !ok {
 			e.cache[ev.CronName] = []models.Event{
-				{Name: name, Type: models.EventTypeGenReport},
+				{Name: ev.Name, Type: models.EventTypeGenReport},
 			}
 
 			continue
@@ -179,7 +179,7 @@ func (e *EventCreator) getByCronName(
 
 		e.cache[ev.CronName] = append(
 			events,
-			models.Event{Name: name, Type: models.EventTypeGenReport},
+			models.Event{Name: ev.Name, Type: models.EventTypeGenReport},
 		)
 	}
 

@@ -49,7 +49,7 @@ Support TgBot — сервис для автоматической генера�
 
 ## Требования
 
-- Go `1.25.6`.
+- Go `1.27.3`.
 - PostgreSQL (используется для хранения настроек, отчетов и логов).
 - Telegram bot token от `@BotFather`.
 - Доступы к источникам данных (Metabase, Jira, AppMetrica).

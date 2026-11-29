@@ -36,12 +36,14 @@ type Plugin struct {
 // Позволяет настроить лимиты памяти, таймауты и белый список модулей.
 //
 // Параметры:
-//   - filePath: путь к .lua файлу плагина
+//   - ctx: контекст запуска отчёта
+//   - pluginStr: текст Lua-скрипта
 //   - config: конфигурация runtime (nil = использовать по умолчанию)
 //   - std: стандартная библиотека для плагинов (nil = без stdlib)
 //
 // Возвращает настроенный плагин в безопасной песочнице.
 func NewLuaPlugin(
+	ctx context.Context,
 	pluginStr string,
 	config *RuntimeConfig,
 	std *stdlib.STD,
@@ -65,6 +67,8 @@ func NewLuaPlugin(
 	// базовые (table, string, math, os) уже загружены в песочнице
 	plugin.preloadModules()
 
+	vm.SetContext(ctx)
+
 	if err := vm.DoString(pluginStr); err != nil {
 		vm.Close()
 
@@ -73,6 +77,8 @@ func NewLuaPlugin(
 			err,
 		)
 	}
+
+	vm.RemoveContext()
 
 	process := vm.GetGlobal("process")
 
@@ -89,7 +95,7 @@ func NewLuaPlugin(
 // Это основная рабочая функция, которая вызывает plugin.process(params) в Lua.
 //
 // Параметры:
-//   - ctx: контекст для отмены операции (пока не используется, будет в этапе 2)
+//   - ctx: контекст для отмены операции
 //   - input: map[string][]map[string]any - Данные для обработки
 //
 // Возвращает:
@@ -98,11 +104,15 @@ func NewLuaPlugin(
 //
 // Функция автоматически собирает статистику вызовов для мониторинга.
 func (p *Plugin) Execute(
-	_ context.Context,
+	ctx context.Context,
 	input models.Dataset,
 ) (models.Dataset, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+
+	p.vm.SetContext(ctx)
+
+	defer p.vm.RemoveContext()
 
 	process := p.vm.GetGlobal("process")
 

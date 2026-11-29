@@ -33,7 +33,7 @@ func (l *LuaRunner) Run(
 	switch {
 	case step.Script != "":
 		script = "inline"
-		plug, err = l.mng.NewPlugin(step.Script)
+		plug, err = l.mng.NewPlugin(ctx, step.Script)
 
 	case step.ScriptName != "":
 		script = step.ScriptName

@@ -3,6 +3,7 @@ package sheduler
 import (
 	"context"
 	"log/slog"
+	"sync"
 
 	"support_bot/internal/metrics"
 	models2 "support_bot/internal/models"
@@ -21,7 +22,8 @@ type Sheduler struct {
 
 	EventChan chan models2.Event
 
-	api chan SheduleAPIEvent
+	api         chan SheduleAPIEvent
+	monitorOnce sync.Once
 }
 
 func NewSheduler(
@@ -89,7 +91,7 @@ func (s *Sheduler) Start(ctx context.Context) error {
 
 	s.cron.Start()
 	metrics.SchedulerRunning.Set(1)
-	s.startMonitor(ctx)
+	s.monitorOnce.Do(func() { s.startMonitor(ctx) })
 
 	return nil
 }
