@@ -282,6 +282,32 @@ func (a *Admin) Delete(
 			return fmt.Errorf("revoke public links: %w", err)
 		}
 
+		// Tombstone создаётся до удаления в той же транзакции: повторный вход не восстановит учётку.
+		if row.Source == sourceLDAP {
+			ldapRow, ldapErr := q.GetLDAPAccountForDeletion(ctx, accID)
+			if ldapErr != nil {
+				return fmt.Errorf(
+					"get LDAP identity before deletion: %w",
+					ldapErr,
+				)
+			}
+
+			if !ldapRow.ObjectGuid.Valid {
+				return errors.New("LDAP account has no objectGUID")
+			}
+
+			if tombstoneErr := q.CreateLDAPTombstone(
+				ctx,
+				sqlcgen.CreateLDAPTombstoneParams{
+					ID:         pgtype.UUID{Bytes: uuid.New(), Valid: true},
+					ObjectGuid: ldapRow.ObjectGuid, Login: ldapRow.Login,
+					DeletedBy: pgtype.UUID{Bytes: actorID, Valid: true},
+				},
+			); tombstoneErr != nil {
+				return fmt.Errorf("create LDAP tombstone: %w", tombstoneErr)
+			}
+		}
+
 		n, err := q.DeleteAccount(ctx, accID)
 		if err != nil {
 			return fmt.Errorf("delete account: %w", err)

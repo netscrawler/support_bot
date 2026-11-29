@@ -79,6 +79,10 @@ type Account struct {
 	LastLoginAt        pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	Revision           int64
+	ObjectGuid         pgtype.UUID
+	Dn                 *string
+	AdGroups           []byte
+	AdCheckedAt        pgtype.Timestamptz
 }
 
 type AccountGroup struct {
@@ -148,6 +152,14 @@ type Evaluate struct {
 type ExportFormat struct {
 	ID     int32
 	Format *string
+}
+
+type LdapTombstone struct {
+	ID         pgtype.UUID
+	ObjectGuid pgtype.UUID
+	Login      string
+	DeletedAt  pgtype.Timestamptz
+	DeletedBy  pgtype.UUID
 }
 
 type LuaScript struct {

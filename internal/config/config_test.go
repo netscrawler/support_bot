@@ -315,3 +315,17 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+// TestLoadLDAPConfig проверяет загрузку секции и маскирование bind-пароля.
+func TestLoadLDAPConfig(t *testing.T) {
+	cfg := loadYAML(
+		t,
+		"lk:\n  ldap:\n    servers: [ad.example.com:636]\n    mode: ldaps\n    base_dn: dc=example,dc=com\n    bind_dn: cn=svc,dc=example,dc=com\n    bind_password: ldap-secret-17\n",
+	)
+	require.NotNil(t, cfg.LK.LDAP)
+	require.Equal(t, "ldaps", cfg.LK.LDAP.Mode)
+	require.Equal(t, []string{"ad.example.com:636"}, cfg.LK.LDAP.Servers)
+	require.Equal(t, "sAMAccountName", cfg.LK.LDAP.EffectiveLoginAttribute())
+	require.Equal(t, "5s", cfg.LK.LDAP.EffectiveTimeout().String())
+	require.Equal(t, "***", secret.Redact("ldap-secret-17"))
+}

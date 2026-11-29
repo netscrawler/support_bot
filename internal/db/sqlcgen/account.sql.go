@@ -67,6 +67,17 @@ func (q *Queries) CountEnabledLocalAdmins(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countLDAPTombstones = `-- name: CountLDAPTombstones :one
+select count(*) from ldap_tombstones
+`
+
+func (q *Queries) CountLDAPTombstones(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countLDAPTombstones)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAccount = `-- name: CreateAccount :one
 insert into accounts (id, login, display_name, email, source, role, password_hash, permissions, must_change_password)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -102,12 +113,80 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (p
 	return id, err
 }
 
+const createLDAPAccount = `-- name: CreateLDAPAccount :one
+insert into accounts (id, login, display_name, email, source, role, object_guid, dn, ad_groups, ad_checked_at)
+values ($1, $2, $3, $4, 'ldap', 'none', $5, $6, $7, $8)
+returning id
+`
+
+type CreateLDAPAccountParams struct {
+	ID          pgtype.UUID
+	Login       string
+	DisplayName string
+	Email       string
+	ObjectGuid  pgtype.UUID
+	Dn          *string
+	AdGroups    []byte
+	AdCheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) CreateLDAPAccount(ctx context.Context, arg CreateLDAPAccountParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, createLDAPAccount,
+		arg.ID,
+		arg.Login,
+		arg.DisplayName,
+		arg.Email,
+		arg.ObjectGuid,
+		arg.Dn,
+		arg.AdGroups,
+		arg.AdCheckedAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createLDAPTombstone = `-- name: CreateLDAPTombstone :exec
+insert into ldap_tombstones (id, object_guid, login, deleted_by)
+values ($1, $2, $3, $4)
+on conflict (object_guid) do nothing
+`
+
+type CreateLDAPTombstoneParams struct {
+	ID         pgtype.UUID
+	ObjectGuid pgtype.UUID
+	Login      string
+	DeletedBy  pgtype.UUID
+}
+
+func (q *Queries) CreateLDAPTombstone(ctx context.Context, arg CreateLDAPTombstoneParams) error {
+	_, err := q.db.Exec(ctx, createLDAPTombstone,
+		arg.ID,
+		arg.ObjectGuid,
+		arg.Login,
+		arg.DeletedBy,
+	)
+	return err
+}
+
 const deleteAccount = `-- name: DeleteAccount :execrows
 delete from accounts where id = $1
 `
 
 func (q *Queries) DeleteAccount(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAccount, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteLDAPTombstone = `-- name: DeleteLDAPTombstone :execrows
+delete from ldap_tombstones where id = $1
+`
+
+func (q *Queries) DeleteLDAPTombstone(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLDAPTombstone, id)
 	if err != nil {
 		return 0, err
 	}
@@ -199,6 +278,24 @@ func (q *Queries) GetAccountByIDForUpdate(ctx context.Context, id pgtype.UUID) (
 	return i, err
 }
 
+const getAccountByLogin = `-- name: GetAccountByLogin :one
+select id, source, disabled from accounts where login = $1
+`
+
+type GetAccountByLoginRow struct {
+	ID       pgtype.UUID
+	Source   string
+	Disabled bool
+}
+
+// Inspect local priority without holding a row lock during the LDAP request.
+func (q *Queries) GetAccountByLogin(ctx context.Context, login string) (GetAccountByLoginRow, error) {
+	row := q.db.QueryRow(ctx, getAccountByLogin, login)
+	var i GetAccountByLoginRow
+	err := row.Scan(&i.ID, &i.Source, &i.Disabled)
+	return i, err
+}
+
 const getAccountByLoginForUpdate = `-- name: GetAccountByLoginForUpdate :one
 select id, login, display_name, email, role, source, permissions, password_hash, must_change_password, failed_logins, locked_until, disabled
 from accounts where login = $1 for update
@@ -248,6 +345,71 @@ func (q *Queries) GetAccountRevision(ctx context.Context, id pgtype.UUID) (int64
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err
+}
+
+const getLDAPAccountByGUIDForUpdate = `-- name: GetLDAPAccountByGUIDForUpdate :one
+select id, login, display_name, email, role, permissions, disabled, object_guid, dn, ad_groups, ad_checked_at
+from accounts where source = 'ldap' and object_guid = $1 for update
+`
+
+type GetLDAPAccountByGUIDForUpdateRow struct {
+	ID          pgtype.UUID
+	Login       string
+	DisplayName string
+	Email       string
+	Role        string
+	Permissions []string
+	Disabled    bool
+	ObjectGuid  pgtype.UUID
+	Dn          *string
+	AdGroups    []byte
+	AdCheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetLDAPAccountByGUIDForUpdate(ctx context.Context, objectGuid pgtype.UUID) (GetLDAPAccountByGUIDForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getLDAPAccountByGUIDForUpdate, objectGuid)
+	var i GetLDAPAccountByGUIDForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Login,
+		&i.DisplayName,
+		&i.Email,
+		&i.Role,
+		&i.Permissions,
+		&i.Disabled,
+		&i.ObjectGuid,
+		&i.Dn,
+		&i.AdGroups,
+		&i.AdCheckedAt,
+	)
+	return i, err
+}
+
+const getLDAPAccountForDeletion = `-- name: GetLDAPAccountForDeletion :one
+select object_guid, login from accounts where id = $1 and source = 'ldap' for update
+`
+
+type GetLDAPAccountForDeletionRow struct {
+	ObjectGuid pgtype.UUID
+	Login      string
+}
+
+func (q *Queries) GetLDAPAccountForDeletion(ctx context.Context, id pgtype.UUID) (GetLDAPAccountForDeletionRow, error) {
+	row := q.db.QueryRow(ctx, getLDAPAccountForDeletion, id)
+	var i GetLDAPAccountForDeletionRow
+	err := row.Scan(&i.ObjectGuid, &i.Login)
+	return i, err
+}
+
+const hasLDAPTombstone = `-- name: HasLDAPTombstone :one
+select exists(select 1 from ldap_tombstones where object_guid = $1)
+`
+
+func (q *Queries) HasLDAPTombstone(ctx context.Context, objectGuid pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLDAPTombstone, objectGuid)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listAccounts = `-- name: ListAccounts :many
@@ -335,6 +497,44 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 	return items, nil
 }
 
+const listLDAPTombstones = `-- name: ListLDAPTombstones :many
+select id, object_guid, login, deleted_at, deleted_by
+from ldap_tombstones
+order by deleted_at desc, id desc
+limit $1 offset $2
+`
+
+type ListLDAPTombstonesParams struct {
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) ListLDAPTombstones(ctx context.Context, arg ListLDAPTombstonesParams) ([]LdapTombstone, error) {
+	rows, err := q.db.Query(ctx, listLDAPTombstones, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LdapTombstone
+	for rows.Next() {
+		var i LdapTombstone
+		if err := rows.Scan(
+			&i.ID,
+			&i.ObjectGuid,
+			&i.Login,
+			&i.DeletedAt,
+			&i.DeletedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEnabledLocalAdmins = `-- name: LockEnabledLocalAdmins :many
 select id from accounts where source = 'local' and role = 'admin' and not disabled order by id for update
 `
@@ -359,6 +559,18 @@ func (q *Queries) LockEnabledLocalAdmins(ctx context.Context) ([]pgtype.UUID, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockLDAPGUID = `-- name: LockLDAPGUID :exec
+
+select pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))
+`
+
+// LDAP identity and tombstones.
+// Serialize first logins for one GUID so both transactions cannot insert it.
+func (q *Queries) LockLDAPGUID(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockLDAPGUID, dollar_1)
+	return err
 }
 
 const recordLoginFailure = `-- name: RecordLoginFailure :exec
@@ -448,4 +660,34 @@ func (q *Queries) UpdateAccountByAdmin(ctx context.Context, arg UpdateAccountByA
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err
+}
+
+const updateLDAPAccount = `-- name: UpdateLDAPAccount :exec
+update accounts
+set login = $2, display_name = $3, email = $4, dn = $5, ad_groups = $6,
+    ad_checked_at = $7, revision = revision + 1
+where id = $1 and source = 'ldap'
+`
+
+type UpdateLDAPAccountParams struct {
+	ID          pgtype.UUID
+	Login       string
+	DisplayName string
+	Email       string
+	Dn          *string
+	AdGroups    []byte
+	AdCheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateLDAPAccount(ctx context.Context, arg UpdateLDAPAccountParams) error {
+	_, err := q.db.Exec(ctx, updateLDAPAccount,
+		arg.ID,
+		arg.Login,
+		arg.DisplayName,
+		arg.Email,
+		arg.Dn,
+		arg.AdGroups,
+		arg.AdCheckedAt,
+	)
+	return err
 }

@@ -56,7 +56,7 @@ paths:
     post:
       summary: Вход по логину и паролю
       description: >-
-        Проверяет локальные учётные данные и открывает сессию. Присланная
+        Проверяет local или LDAP учётные данные и открывает сессию при наличии роли. Присланная
         cookie сессии при проверке игнорируется, а сессия этой же учётки,
         которую она задаёт, заменяется новой. Заголовок Authorization не
         принимается (unsupported_auth_method). Если приходит заголовок Origin,
@@ -96,6 +96,12 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: LDAP недоступен (ldap_unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/Internal"
   /api/v1/auth/logout:
@@ -369,6 +375,65 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/ldap-tombstones:
+    get:
+      summary: Tombstone удалённых LDAP-учёток
+      description: Требуется право users.manage; список отсортирован по времени удаления.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Страница tombstone
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/LDAPTombstone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/v1/lk/ldap-tombstones/{id}:
+    delete:
+      summary: Снять tombstone LDAP-учётки
+      description: Требуется право users.manage и сессия; операция аудируется.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Tombstone удалён
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/Internal"
   /api/v1/lk/users:
@@ -977,6 +1042,8 @@ components:
         - invalid_if_match
         - version_conflict
         - invalid_credentials
+        - no_role
+        - ldap_unavailable
         - rate_limited
         - csrf_failed
         - unsupported_auth_method
@@ -1257,6 +1324,24 @@ components:
           description: >-
             Обрезается от пробелов по краям; уникально без учёта регистра,
             собственное имя в другом регистре ошибкой не считается.
+    LDAPTombstone:
+      type: object
+      required: [id, object_guid, login, deleted_at, deleted_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+        object_guid:
+          type: string
+          format: uuid
+        login:
+          type: string
+        deleted_at:
+          type: string
+          format: date-time
+        deleted_by:
+          type: [string, "null"]
+          format: uuid
     User:
       type: object
       description: >-
@@ -1295,7 +1380,8 @@ components:
             ограничены флагом disabled.
         role:
           type: string
-          enum: [admin, editor, viewer]
+          enum: [admin, editor, viewer, none]
+          description: none — LDAP-учётка без сопоставленной роли; вход закрыт.
         permissions:
           type: array
           description: >-

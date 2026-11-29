@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"support_bot/internal/audit"
+	"support_bot/internal/auth/ldap"
 	"support_bot/internal/db/sqlcgen"
 	"support_bot/internal/store"
 
@@ -21,12 +22,17 @@ const (
 	maxFailedLogins = 5
 	lockDuration    = 15 * time.Minute
 
-	minLoginLen = 3
-	maxLoginLen = 64
+	minLoginLen  = 3
+	maxLoginLen  = 64
+	reasonNoRole = "no_role"
 )
 
 // ErrInvalidCredentials одинакова для всех причин отказа: наружу причина не раскрывается.
-var ErrInvalidCredentials = errors.New("invalid credentials")
+var (
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrNoRole             = errors.New("no ldap role")
+	ErrLDAPUnavailable    = errors.New("ldap unavailable")
+)
 
 // Account — результат успешного входа.
 type Account struct {
@@ -62,7 +68,8 @@ type Login struct {
 	pool interface {
 		Begin(context.Context) (pgx.Tx, error)
 	}
-	now func() time.Time
+	now       func() time.Time
+	directory ldap.Directory
 }
 
 func NewLogin(pool interface {
@@ -70,6 +77,13 @@ func NewLogin(pool interface {
 },
 ) *Login {
 	return &Login{pool: pool, now: time.Now}
+}
+
+// SetDirectory включает LDAP-ветку входа при наличии секции конфига.
+func (l *Login) SetDirectory(
+	directory ldap.Directory,
+) {
+	l.directory = directory
 }
 
 // Check проверяет вход и пишет аудит в той же транзакции. При отказе транзакция
@@ -112,6 +126,11 @@ func (l *Login) Check(
 		return Account{}, err
 	}
 
+	// Пароль AD верен, но до сопоставления ролей доступ в ЛК закрыт.
+	if reason == reasonNoRole {
+		return Account{}, ErrNoRole
+	}
+
 	if reason != "" {
 		return Account{}, ErrInvalidCredentials
 	}
@@ -120,7 +139,21 @@ func (l *Login) Check(
 }
 
 // attempt возвращает непустую reason при отказе; acc.ID заполнен, если учётка найдена.
+// attempt выбирает локальную или смешанную проверку в одной транзакции.
 func (l *Login) attempt(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	login, password string,
+) (acc Account, reason string, err error) {
+	if l.directory != nil {
+		return l.attemptLDAPOrLocal(ctx, q, login, password)
+	}
+
+	return l.attemptLocal(ctx, q, login, password)
+}
+
+// attemptLocal сохраняет прежние счётчик неудач и блокировку локального пароля.
+func (l *Login) attemptLocal(
 	ctx context.Context,
 	q *sqlcgen.Queries,
 	login, password string,

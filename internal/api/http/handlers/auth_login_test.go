@@ -13,7 +13,10 @@ import (
 
 	"support_bot/internal/api/http/dto"
 	"support_bot/internal/auth"
+	"support_bot/internal/auth/ldap"
+	"support_bot/internal/auth/ldap/ldaptest"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/pashagolub/pgxmock/v4"
@@ -290,5 +293,126 @@ func TestLogin_InternalErrorNoLeak(t *testing.T) {
 		if strings.Contains(s, testPW) || strings.Contains(s, "ivanov") {
 			t.Fatalf("secret leaked: %q", s)
 		}
+	}
+}
+
+// ldapLoginResponse выполняет HTTP-вход с подменённым каталогом и БД.
+func ldapLoginResponse(
+	t *testing.T, directory ldap.Directory, setup func(pgxmock.PgxPoolIface),
+) (*httptest.ResponseRecorder, pgxmock.PgxPoolIface) {
+	t.Helper()
+
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+	setup(pool)
+
+	login := auth.NewLogin(pool)
+	login.SetDirectory(directory)
+
+	h := NewAuthHandler(
+		login,
+		auth.NewSessions(pool),
+		nil,
+		"",
+		true,
+		1024,
+		slog.Default(),
+	)
+	req := httptest.NewRequest(http.MethodPost, loginURL,
+		strings.NewReader(`{"login":"ivanov","password":"secret"}`))
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	h.Login(rec, req)
+
+	return rec, pool
+}
+
+// TestLoginLDAPUnavailableStatus проверяет ответ 503 без создания сессии.
+func TestLoginLDAPUnavailableStatus(t *testing.T) {
+	rec, pool := ldapLoginResponse(
+		t,
+		&ldaptest.Fake{AuthError: ldap.ErrUnavailable},
+		func(p pgxmock.PgxPoolIface) {
+			p.ExpectBegin()
+			p.ExpectQuery(selectQ).
+				WithArgs("ivanov").
+				WillReturnError(pgx.ErrNoRows)
+			p.ExpectRollback()
+		},
+	)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	var body errBody
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+
+	if body.Error != "ldap_unavailable" {
+		t.Fatalf("error = %q", body.Error)
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestLoginLDAPNoRoleDoesNotCreateSession проверяет 401 после верного AD-пароля.
+func TestLoginLDAPNoRoleDoesNotCreateSession(t *testing.T) {
+	user := ldap.User{
+		GUID:  uuid.New(),
+		Login: "ivanov",
+		DN:    "cn=ivanov,dc=example,dc=com",
+	}
+	directory := &ldaptest.Fake{
+		ByLogin:   map[string]ldap.User{"ivanov": user},
+		Passwords: map[string]string{"ivanov": "secret"},
+	}
+	rec, pool := ldapLoginResponse(t, directory, func(p pgxmock.PgxPoolIface) {
+		p.ExpectBegin()
+		p.ExpectQuery(selectQ).WithArgs("ivanov").WillReturnError(pgx.ErrNoRows)
+		p.ExpectExec("select pg_advisory_xact_lock").WithArgs(pgxmock.AnyArg()).
+			WillReturnResult(pgxmock.NewResult("SELECT", 1))
+		p.ExpectQuery("from accounts where source = 'ldap' and object_guid").
+			WithArgs(pgxmock.AnyArg()).WillReturnError(pgx.ErrNoRows)
+		p.ExpectQuery("from ldap_tombstones where object_guid").
+			WithArgs(pgxmock.AnyArg()).
+			WillReturnRows(pgxmock.NewRows([]string{"exists"}).AddRow(false))
+		p.ExpectQuery(selectQ).WithArgs("ivanov").WillReturnError(pgx.ErrNoRows)
+		p.ExpectQuery("insert into accounts").WithArgs(anyArgs(8)...).
+			WillReturnRows(pgxmock.NewRows([]string{"id"}).
+				AddRow(pgtype.UUID{Bytes: uuid.New(), Valid: true}))
+		p.ExpectExec(auditQ).WithArgs(anyArgs(10)...).
+			WillReturnResult(pgxmock.NewResult("INSERT", 1))
+		p.ExpectCommit()
+	})
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	var body errBody
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+
+	if body.Error != "no_role" {
+		t.Fatalf("error = %q", body.Error)
+	}
+
+	if rec.Header().Get("Set-Cookie") != "" {
+		t.Fatal("session cookie issued")
+	}
+
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }

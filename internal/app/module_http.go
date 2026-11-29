@@ -10,6 +10,7 @@ import (
 	apihttp "support_bot/internal/api/http"
 	apihandlers "support_bot/internal/api/http/handlers"
 	"support_bot/internal/auth"
+	"support_bot/internal/auth/ldap"
 	"support_bot/internal/config"
 	"support_bot/internal/metrics"
 	"support_bot/internal/postgres"
@@ -50,6 +51,17 @@ func newAuthDeps(
 	trusted, err := auth.ParseTrusted(cfg.LK.TrustedProxies)
 	if err != nil {
 		return authDeps{}, fmt.Errorf("parse trusted proxies: %w", err)
+	}
+
+	// LDAP подключается только при наличии секции, локальный вход остаётся доступным.
+	login := auth.NewLogin(db.GetConn())
+	if cfg.LK.LDAP != nil {
+		directory, err := ldap.New(*cfg.LK.LDAP)
+		if err != nil {
+			return authDeps{}, fmt.Errorf("configure LDAP: %w", err)
+		}
+
+		login.SetDirectory(directory)
 	}
 
 	rl := auth.NewRateLimiter(20, time.Minute)

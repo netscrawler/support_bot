@@ -151,6 +151,16 @@ func New(
 				auth.PermUsersManage,
 				lkDeps.Auth.ResetPassword,
 			)
+			r.Get(
+				"/ldap-tombstones",
+				auth.PermUsersManage,
+				lkDeps.Users.ListLDAPTombstones,
+			)
+			r.Delete(
+				"/ldap-tombstones/{id}",
+				auth.PermUsersManage,
+				lkDeps.Users.DeleteLDAPTombstone,
+			)
 			r.Get("/users", auth.PermUsersManage, lkDeps.Users.List)
 			r.Post("/users", auth.PermUsersManage, lkDeps.Users.Create)
 			r.Get(

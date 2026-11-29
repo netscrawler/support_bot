@@ -239,6 +239,17 @@ lk:
     trusted_proxies: []
     # Флаг Secure у cookie сессии; false — только для локальной разработки по http.
     cookie_secure: true
+    # Секция ldap необязательна. При её наличии mode допускает только ldaps или starttls.
+    # Сертификат сервера проверяется по системным CA либо по ca_file.
+    # ldap:
+    #     servers: ["ad.example.com:636"]
+    #     mode: ldaps
+    #     ca_file: "/etc/ssl/certs/ad-ca.pem"
+    #     base_dn: "dc=example,dc=com"
+    #     bind_dn: "cn=svc,dc=example,dc=com"
+    #     bind_password: ""
+    #     login_attribute: sAMAccountName
+    #     timeout: 5s
 # Уведомления администраторов о сбоях отчётов.
 alerts:
     # Чат для уведомлений о сбоях отчётов (ID группы, например -100...). 0 — всем админам в личку.

@@ -125,6 +125,7 @@ func registerSecrets(cfg *Config) {
 		cfg.Jira.AuthToken,
 		cfg.AppMetrica.OAuthToken,
 		cfg.Secrets.Key,
+		ldapBindPassword(cfg),
 	)
 
 	// Database.DSN здесь ещё пуст: его регистрирует postgres.Config.getDSN.
@@ -151,6 +152,15 @@ func registerSecrets(cfg *Config) {
 	for _, h := range cfg.HTTPSources {
 		secret.Register(h.Token, h.Password)
 	}
+}
+
+// ldapBindPassword передаёт пароль сервисной учётки в общий реестр маскирования секретов.
+func ldapBindPassword(cfg *Config) secret.String {
+	if cfg.LK.LDAP == nil {
+		return ""
+	}
+
+	return cfg.LK.LDAP.BindPassword
 }
 
 // registerDSN регистрирует DSN целиком и пароль из него.

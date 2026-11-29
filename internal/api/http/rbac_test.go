@@ -45,6 +45,8 @@ var routeRoles = map[string]map[string]bool{
 	"POST /api/v1/lk/users/{user_id}/reset-password": {
 		auth.RoleAdmin: true,
 	},
+	"GET /api/v1/lk/ldap-tombstones":         {auth.RoleAdmin: true},
+	"DELETE /api/v1/lk/ldap-tombstones/{id}": {auth.RoleAdmin: true},
 	"GET /api/v1/lk/users": {
 		auth.RoleAdmin: true,
 	},

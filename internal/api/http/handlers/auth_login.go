@@ -73,6 +73,21 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// LDAP-ошибки сохраняют отдельные коды для клиента без создания сессии.
+	if errors.Is(err, auth.ErrNoRole) {
+		httplib.NewHTTPError(http.StatusUnauthorized, "no_role", "no LDAP role mapped").
+			WriteCtx(w, r)
+
+		return
+	}
+
+	if errors.Is(err, auth.ErrLDAPUnavailable) {
+		httplib.NewHTTPError(http.StatusServiceUnavailable, "ldap_unavailable", "LDAP unavailable").
+			WriteCtx(w, r)
+
+		return
+	}
+
 	if err != nil {
 		h.log.ErrorContext(ctx, "check credentials", slog.Any("error", err))
 		httplib.ErrInternal.WriteCtx(w, r)
