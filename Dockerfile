@@ -1,5 +1,5 @@
 # Stage 1: Builder
-FROM golang:1.26-bookworm AS builder
+FROM golang:1.27-bookworm AS builder
 
 # Установка зависимостей сборки
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -52,7 +52,7 @@ FROM debian:12-slim
 
 # Установка необходимых рантайм-пакетов
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wkhtmltopdf \
+    chromium \
     ca-certificates \
     fonts-dejavu \
     && rm -rf /var/lib/apt/lists/*
@@ -62,9 +62,8 @@ RUN groupadd -r bot && useradd -r -g bot -d /sbot bot
 
 WORKDIR /sbot
 
-# Копируем бинарник и конфигурацию (если она доступна в контексте)
+# Копируем бинарник. Конфигурация монтируется при запуске контейнера.
 COPY --from=builder /src/sbot .
-COPY --from=builder /src/config ./config
 
 # Устанавливаем права доступа
 RUN chown -R bot:bot /sbot

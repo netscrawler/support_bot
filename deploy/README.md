@@ -24,6 +24,10 @@
 
 ## Systemd (бинарник напрямую на сервере)
 
+Перед первым запуском установите Chromium на сервере и убедитесь, что бинарник
+`chromium` доступен пользователю `service_user` через `PATH`. Systemd-деплой
+не устанавливает системные пакеты.
+
 ```bash
 cd deploy/ansible
 ansible-playbook --ask-vault-pass deploy-systemd.yml

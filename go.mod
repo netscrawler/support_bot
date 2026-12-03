@@ -11,7 +11,8 @@ tool (
 
 require (
 	github.com/Masterminds/sprig/v3 v3.3.0
-	github.com/SebastiaanKlippert/go-wkhtmltopdf v1.9.3
+	github.com/chromedp/cdproto v0.161.0
+	github.com/chromedp/chromedp v0.24.3
 	github.com/cjoudrey/gluahttp v0.0.0-20201111170219-25003d9adfa9
 	github.com/cjoudrey/gluaurl v0.0.0-20161028222611-31cbb9bef199
 	github.com/duckdb/duckdb-go/v2 v2.20000.0
@@ -174,6 +175,7 @@ require (
 	github.com/ghostiam/protogetter v1.0.1 // indirect
 	github.com/go-critic/go-critic v0.15.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-sql-driver/mysql v1.9.3 // indirect

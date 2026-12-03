@@ -53,7 +53,7 @@ Support TgBot — сервис для автоматической генера�
 - PostgreSQL (используется для хранения настроек, отчетов и логов).
 - Telegram bot token от `@BotFather`.
 - Доступы к источникам данных (Metabase, Jira, AppMetrica).
-- `wkhtmltopdf` для генерации PDF.
+- Chromium для генерации PDF.
 - Docker и Docker Compose (опционально).
 
 ## CLI и Конфигурация
@@ -274,4 +274,4 @@ make clean   # Очистка
 
 - В репозитории есть локальные файлы `config/local.yaml`, `config/local_docker.yaml`, `.env`, `reports/` и тестовые SQL-данные. Перед запуском проверьте, что секреты и адреса соответствуют вашему окружению.
 - Основной бинарник называется `sbot`.
-- PDF-экспорт в контейнере уже получает `wkhtmltopdf` из Dockerfile.
+- PDF-экспорт в контейнере использует Chromium из Dockerfile. Для запуска через systemd Chromium должен быть установлен на сервере и доступен пользователю сервиса через `PATH`.

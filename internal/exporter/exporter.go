@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"context"
 	"fmt"
 
 	"support_bot/internal/exporter/csv"
@@ -13,6 +14,7 @@ import (
 )
 
 func Export(
+	ctx context.Context,
 	data map[string][]map[string]any,
 	exp models.Export,
 ) ([]models.Data, error) {
@@ -57,12 +59,12 @@ func Export(
 			return nil, err
 		}
 
-		r, err := pdf.New(*exp.FileName, []models.Data{*rh}...).Export()
+		r, err := pdf.Export(ctx, *exp.FileName, rh.Data.String())
 		if err != nil {
 			return nil, err
 		}
 
-		return []models.Data{*r}, nil
+		return []models.Data{r}, nil
 
 	case models.ReportFormatText:
 		r, err := text.New(data, exp.Template.TemplateText, exp.Template.Type).

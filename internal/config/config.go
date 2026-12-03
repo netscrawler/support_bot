@@ -55,6 +55,7 @@ type Config struct {
 	Delivery       delivery                            `comment:"Доставка отчётов."                                                                                                                                                                                                                                                                                  yaml:"delivery"`
 	Secrets        secrets                             `comment:"Шифрование секретов в БД (ctl secret)."                                                                                                                                                                                                                                                             yaml:"secrets"`
 	Metrics        metrics.Config                      `comment:"Сервер /metrics и /healthz."                                                                                                                                                                                                                                                                        yaml:"metrics"`
+	BrowserPath    string                              `comment:"Путь к исполняемому файлу браузера"                                                                                                                                                                                                                                                                 env:"BROWSER_PATH"    yaml:"browser_path"`
 }
 
 type secrets struct {
