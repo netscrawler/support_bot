@@ -215,7 +215,7 @@ func (g *Generator) generate(
 	var exportErr error
 
 	for _, e := range report.Exports {
-		r, err := exporter.Export(data, e)
+		r, err := exporter.Export(ctx, data, e)
 		if err != nil {
 			l.ErrorContext(
 				ctx,
