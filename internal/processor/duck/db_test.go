@@ -1,3 +1,4 @@
+// Package duck_test проверяет работу DuckDB через публичный API.
 package duck_test
 
 import (

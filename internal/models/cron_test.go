@@ -1,3 +1,4 @@
+// Package models_test проверяет доменные модели через публичный API.
 package models_test
 
 import (
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestNewCron проверяет принятие стандартного cron-выражения и отказ для неверного.
 func TestNewCron(t *testing.T) {
 	t.Parallel()
 

@@ -1,3 +1,4 @@
+// Package collector задаёт общий контракт сбора данных для отчётов.
 package collector
 
 import (
@@ -12,10 +13,13 @@ import (
 	"support_bot/internal/models"
 )
 
+// Значения по умолчанию для параллельного сбора карточек.
 const (
+	// defaultParallelCollectors ограничивает число одновременных запросов к источникам.
 	defaultParallelCollectors = 32
 )
 
+// DataFetcher получает данные из именованного источника без текста запроса.
 type DataFetcher interface {
 	Fetch(
 		ctx context.Context,
@@ -41,8 +45,13 @@ type CardFetcher interface {
 // Fetchers — реестр источников по типу карточки.
 type Fetchers map[string]QueryFetcher
 
-type ignoreQuery struct{ f DataFetcher }
+// ignoreQuery адаптирует источник без текста запроса к интерфейсу [QueryFetcher].
+type ignoreQuery struct {
+	// f получает данные из источника.
+	f DataFetcher
+}
 
+// Fetch передаёт запрос источнику, игнорируя текст запроса карточки.
 func (q ignoreQuery) Fetch(
 	ctx context.Context,
 	target, _ string,
@@ -54,12 +63,17 @@ func (q ignoreQuery) Fetch(
 // IgnoreQuery приводит источник без query к QueryFetcher.
 func IgnoreQuery(f DataFetcher) QueryFetcher { return ignoreQuery{f} }
 
+// Collector собирает данные карточек через зарегистрированные источники.
 type Collector struct {
+	// fetchers сопоставляет тип карточки с источником данных.
 	fetchers Fetchers
-	log      *slog.Logger
+	// log записывает события сбора данных.
+	log *slog.Logger
+	// parallel ограничивает число одновременно выполняемых запросов.
 	parallel chan struct{}
 }
 
+// NewCollector создаёт коллектор с ограничением параллельных запросов.
 func NewCollector(
 	parallel uint8,
 	fetchers Fetchers,
@@ -80,6 +94,7 @@ func NewCollector(
 	}
 }
 
+// Collect собирает карточки параллельно и возвращает доступные результаты вместе с ошибками.
 func (c *Collector) Collect(
 	ctx context.Context,
 	cards ...models.Card,
@@ -137,11 +152,15 @@ func (c *Collector) Collect(
 	return collected, collectError
 }
 
+// res передаёт результат одной карточки из фонового запроса.
 type res struct {
+	// Name задаёт имя набора данных в итоговом результате.
 	Name string
+	// Data содержит строки, полученные из источника.
 	Data []map[string]any
 }
 
+// collect запускает запросы карточек и возвращает каналы результатов и ошибок.
 func (c *Collector) collect(
 	ctx context.Context,
 	wg *sync.WaitGroup,
@@ -168,6 +187,7 @@ func (c *Collector) collect(
 				err  error
 			)
 
+			// Источники с [CardFetcher] получают полную карточку с настройками и секретами.
 			if f == nil {
 				err = fmt.Errorf("unknown fetcher type %s", crd.Type)
 			} else if cf, ok := f.(CardFetcher); ok {

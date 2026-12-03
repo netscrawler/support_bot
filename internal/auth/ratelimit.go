@@ -9,13 +9,19 @@ import (
 
 // RateLimiter — скользящее окно по IP в памяти процесса.
 type RateLimiter struct {
-	mu     sync.Mutex
-	hits   map[netip.Prefix][]time.Time
-	limit  int
+	// mu — мьютекс защиты изменяемого состояния.
+	mu sync.Mutex
+	// hits — времена попыток входа по IP-адресу.
+	hits map[netip.Prefix][]time.Time
+	// limit — допустимое число попыток в окне.
+	limit int
+	// window — длительность окна подсчёта попыток.
 	window time.Duration
-	now    func() time.Time
+	// now — источник текущего времени.
+	now func() time.Time
 }
 
+// NewRateLimiter — создаёт ограничитель числа попыток для одного IP-адреса.
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return &RateLimiter{
 		hits:   make(map[netip.Prefix][]time.Time),
@@ -56,6 +62,7 @@ func (rl *RateLimiter) Allow(ip netip.Addr) (bool, time.Duration) {
 	return false, max(retry, time.Second)
 }
 
+// fresh — оставляет попытки, попадающие в текущее окно ограничения.
 func (rl *RateLimiter) fresh(hits []time.Time, now time.Time) []time.Time {
 	cut := now.Add(-rl.window)
 

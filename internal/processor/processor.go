@@ -1,3 +1,4 @@
+// Package processor задаёт обработку данных перед генерацией отчёта.
 package processor
 
 import (

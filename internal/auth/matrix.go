@@ -5,10 +5,10 @@ import (
 	"slices"
 )
 
-// Perm — именованное право матрицы ролей (ТЗ 4.1) или полномочие
-// (LK-ROLE-05); и то и другое — строка.
+// Perm — именованное право матрицы ролей или дополнительное полномочие.
 type Perm string
 
+// Константы задают значения и ограничения для matrix.
 const (
 	// PermSelfManage — свой профиль: свои сессии, API-токены, пароль,
 	// привязка Telegram, а также /me и /logout.
@@ -16,26 +16,29 @@ const (
 	// PermUsersManage — учётки, роли, полномочия, группы доступа
 	// (создание, правка, удаление), сопоставление с AD.
 	PermUsersManage Perm = "users.manage"
-	// PermGroupsRead — чтение списка групп доступа (LK-ROLE-05): editor
+	// PermGroupsRead — чтение списка групп доступа: editor
 	// видит группы, чтобы назначать доступ; полные объекты — только admin.
 	PermGroupsRead Perm = "groups.read"
 
 	// PermManageDelivery — полномочие рассылок: получатели, чаты, кроны
-	// (LK-ROLE-05). Строка хранится в accounts.permissions.
+	// Строка хранится в accounts.permissions.
 	PermManageDelivery Perm = "manage_delivery"
 	// PermPublishReports — полномочие публикации: признак «для всех»
-	// и публичные ссылки (LK-ROLE-05).
+	// и публичные ссылки.
 	PermPublishReports Perm = "publish_reports"
 )
 
 // Роли матрицы: в БД и Principal роль хранится строкой.
 const (
-	RoleAdmin  = "admin"
+	// RoleAdmin — роль администратора.
+	RoleAdmin = "admin"
+	// RoleEditor — роль редактора.
 	RoleEditor = "editor"
+	// RoleViewer — роль наблюдателя.
 	RoleViewer = "viewer"
 )
 
-// Матрица прав ТЗ 4.1 (LK-ROLE-01): право → роли. Роль лежит в Principal
+// Матрица прав связывает право с ролями. Роль лежит в Principal
 // и читается из БД при каждом Authenticate, поэтому право вычисляется по
 // текущему состоянию учётки на каждом запросе: понижение роли действует
 // уже на следующий запрос.
@@ -45,7 +48,7 @@ var permRoles = map[Perm][]string{ //nolint:exhaustive // полномочия �
 	PermGroupsRead:  {RoleAdmin, RoleEditor},
 }
 
-// capabilityPerms — полномочия (LK-ROLE-05): фиксированный набор из двух
+// capabilityPerms — полномочия: фиксированный набор из двух
 // прав, хранящихся в accounts.permissions. В отличие от прав матрицы они
 // проверяются не по роли, а по эффективным полномочиям Principal'а
 // (EffectivePermissions): admin имеет оба неявно, editor — назначенные,
@@ -90,7 +93,7 @@ func HasPerm(p Principal, perm Perm) bool {
 }
 
 // ValidatePermissions проверяет назначаемый учётке набор полномочий
-// (LK-ROLE-05): полномочия назначаются только editor, значения — из
+// : полномочия назначаются только editor, значения — из
 // фиксированного набора, без дубликатов. nil — набор корректен, иначе
 // *httplib.HTTPError 422 validation_failed с полем permissions.
 func ValidatePermissions(role string, perms []string) error {
@@ -127,6 +130,7 @@ func ValidatePermissions(role string, perms []string) error {
 	return nil
 }
 
+// permValidationErr — создаёт ошибку проверки полномочия.
 func permValidationErr(code, message string) *ValidationError {
 	return invalidFieldErrWithResponse(
 		"invalid permissions", "permissions", code, message,

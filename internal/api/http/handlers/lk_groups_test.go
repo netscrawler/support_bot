@@ -25,15 +25,23 @@ import (
 // auditQ — в auth_login_test.go. Порядок вызовов внутри транзакции
 // проверяется упорядоченными ожиданиями pgxmock.
 const (
+	// insGrpQ задаёт фрагмент SQL-запроса для проверки ins grp q.
 	insGrpQ   = "insert into access_groups"
+	// grpNameQ задаёт фрагмент SQL-запроса для проверки grp name q.
 	grpNameQ  = "where name_norm"
+	// updGrpQ задаёт фрагмент SQL-запроса для проверки upd grp q.
 	updGrpQ   = "update access_groups"
+	// delGrpQ задаёт фрагмент SQL-запроса для проверки del grp q.
 	delGrpQ   = "delete from access_groups"
+	// listGrpQ задаёт фрагмент SQL-запроса для проверки list grp q.
 	listGrpQ  = "order by name_norm"
+	// grpAccsQ задаёт фрагмент SQL-запроса для проверки grp accs q.
 	grpAccsQ  = "select account_id from account_groups"
+	// bumpAccsQ задаёт фрагмент SQL-запроса для проверки bump accs q.
 	bumpAccsQ = "update accounts set revision"
 )
 
+// grpID задаёт ID группы доступа для тестов.
 var grpID = uuid.MustParse("00000000-0000-0000-0000-00000000f101")
 
 // grpCols — колонки CreateAccessGroup, GetAccessGroupByID и
@@ -132,6 +140,7 @@ func editorRole(
 	r.Header.Set("X-Test-Role", auth.RoleEditor)
 }
 
+// TestGroupsList_Projection проверяет сценарий groups list projection.
 func TestGroupsList_Projection(t *testing.T) {
 	setup := func(p pgxmock.PgxPoolIface) {
 		p.ExpectQuery(listGrpQ).WillReturnRows(
@@ -183,6 +192,7 @@ func TestGroupsList_Projection(t *testing.T) {
 	}
 }
 
+// TestGroupsCreate_NameTaken проверяет сценарий groups create name taken.
 func TestGroupsCreate_NameTaken(t *testing.T) {
 	// Есть "Sales", создаётся "sales": 23505 → 409 name_taken.
 	rec := callGroups(t, func(p pgxmock.PgxPoolIface) {
@@ -197,6 +207,7 @@ func TestGroupsCreate_NameTaken(t *testing.T) {
 	}
 }
 
+// TestGroupsCreate_Validation проверяет сценарий groups create validation.
 func TestGroupsCreate_Validation(t *testing.T) {
 	for _, name := range []string{"", "   ", strings.Repeat("а", 129)} {
 		rec := callGroups(
@@ -213,6 +224,7 @@ func TestGroupsCreate_Validation(t *testing.T) {
 	}
 }
 
+// TestGroupsGet_NotFound проверяет сценарий groups get not found.
 func TestGroupsGet_NotFound(t *testing.T) {
 	rec := callGroups(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectQuery(getGrpQ).WithArgs(pg(grpID)).
@@ -224,6 +236,7 @@ func TestGroupsGet_NotFound(t *testing.T) {
 	}
 }
 
+// TestGroupsUpdate_IfMatch проверяет сценарий groups update if match.
 func TestGroupsUpdate_IfMatch(t *testing.T) {
 	body := `{"name":"Support"}`
 
@@ -317,6 +330,7 @@ func TestGroupsUpdate_IfMatch(t *testing.T) {
 	}
 }
 
+// TestGroupsDelete_MembershipDropped проверяет сценарий groups delete membership dropped.
 func TestGroupsDelete_MembershipDropped(t *testing.T) {
 	acc1 := uuid.MustParse("00000000-0000-0000-0000-00000000b101")
 	acc2 := uuid.MustParse("00000000-0000-0000-0000-00000000b102")

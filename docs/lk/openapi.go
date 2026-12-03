@@ -3,5 +3,7 @@ package openapi
 
 import _ "embed"
 
+// Spec содержит OpenAPI-описание HTTP API личного кабинета.
+//
 //go:embed openapi.yaml
 var Spec []byte

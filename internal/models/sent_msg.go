@@ -7,29 +7,43 @@ import (
 	"github.com/mymmrac/telego"
 )
 
+// TgChat задаёт чат и тему Telegram для отправки сообщения.
 type TgChat struct {
-	ChatID   int64
+	// ChatID — идентификатор чата назначения.
+	ChatID int64
+	// ThreadID — идентификатор темы чата.
 	ThreadID int
 }
 
+// SentMessage хранит сведения об отправленном сообщении для последующей очистки.
 type SentMessage struct {
+	// ID — идентификатор записи в базе данных.
 	ID int64 `db:"id"`
 
-	MessageID    int     `db:"message_id"`
+	// MessageID — числовой идентификатор сообщения Telegram.
+	MessageID int `db:"message_id"`
+	// MessageIDStr — строковый идентификатор сообщения Max.
 	MessageIDStr *string `db:"message_id_str"`
 
+	// Time — время отправки сообщения.
 	Time time.Time `db:"sent_at"`
 
+	// ChatID — идентификатор чата назначения.
 	ChatID int64 `db:"chat_id"`
 
+	// ThreadID — идентификатор темы чата.
 	ThreadID int `db:"thread_id"`
 
+	// Title — название чата назначения.
 	Title string `db:"title"`
 
-	Deleted bool   `db:"deleted"`
-	ChType  string `db:"ch_type"`
+	// Deleted — признак удаления сообщения.
+	Deleted bool `db:"deleted"`
+	// ChType — тип канала доставки.
+	ChType string `db:"ch_type"`
 }
 
+// NewFromTelego преобразует сообщение Telegram в запись об отправке; nil остаётся nil.
 func NewFromTelego(msg *telego.Message) *SentMessage {
 	if msg == nil {
 		return nil
@@ -45,6 +59,7 @@ func NewFromTelego(msg *telego.Message) *SentMessage {
 	}
 }
 
+// NewFromTelegoMany преобразует список сообщений Telegram в записи об отправке.
 func NewFromTelegoMany(msgs []telego.Message) []SentMessage {
 	retMsg := make([]SentMessage, 0, len(msgs))
 	for _, msg := range msgs {
@@ -54,6 +69,7 @@ func NewFromTelegoMany(msgs []telego.Message) []SentMessage {
 	return retMsg
 }
 
+// NewMsgFromMax преобразует сообщение Max в запись об отправке.
 func NewMsgFromMax(msg model.Message) *SentMessage {
 	return &SentMessage{
 		MessageIDStr: &msg.Body.Mid,

@@ -1,3 +1,4 @@
+// Package handlers обрабатывает команды Telegram-бота.
 package handlers
 
 import (

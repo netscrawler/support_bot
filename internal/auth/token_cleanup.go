@@ -11,8 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Константы задают значения и ограничения для token cleanup.
 const (
-	tokenRetention       = 24 * time.Hour
+	// tokenRetention — срок хранения отозванных и просроченных токенов.
+	tokenRetention = 24 * time.Hour
+	// tokenCleanupInterval — период между очистками просроченных токенов.
 	tokenCleanupInterval = 24 * time.Hour
 )
 

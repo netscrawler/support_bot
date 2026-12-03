@@ -13,25 +13,33 @@ import (
 // Тела этих путей содержат пароли и токены — не читаем и не логируем.
 var noBodyLogPrefixes = []string{"/api/v1/auth/", "/api/v1/lk/"}
 
+// hasNoBodyLog определяет маршруты, тело которых нельзя записывать в журнал.
 func hasNoBodyLog(path string) bool {
 	return slices.ContainsFunc(noBodyLogPrefixes, func(p string) bool {
 		return strings.HasPrefix(path, p)
 	})
 }
 
+// responseRecorder запоминает статус и размер HTTP-ответа для журнала.
 type responseRecorder struct {
+	// http хранит значение http.
 	http.ResponseWriter
 
+	// status HTTP-статус ответа.
 	status      int
+	// body хранит значение body.
 	body        bytes.Buffer
+	// maxBodySize хранит значение max body size.
 	maxBodySize int64
 }
 
+// WriteHeader записывает HTTP-статус и сохраняет его для журнала.
 func (r *responseRecorder) WriteHeader(status int) {
 	r.status = status
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// Write записывает тело ответа и учитывает отправленные байты.
 func (r *responseRecorder) Write(b []byte) (int, error) {
 	if remaining := r.maxBodySize - int64(r.body.Len()); remaining > 0 {
 		if int64(len(b)) > remaining {
@@ -44,6 +52,7 @@ func (r *responseRecorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
+// LogRequest записывает итог HTTP-запроса без секретного тела.
 func (mw *MW) LogRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// isTrusted проверяет принадлежность IP-адреса доверенной сети.
 func isTrusted(a netip.Addr, trusted []netip.Prefix) bool {
 	return slices.ContainsFunc(
 		trusted,
@@ -14,6 +15,7 @@ func isTrusted(a netip.Addr, trusted []netip.Prefix) bool {
 	)
 }
 
+// ClientIP определяет IP-адрес клиента с учётом доверенных прокси.
 func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	var conn netip.Addr
 
@@ -44,6 +46,7 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	return last
 }
 
+// forwardedChain извлекает цепочку узлов из заголовков прокси.
 func forwardedChain(h http.Header) []string {
 	vals := h.Values("X-Forwarded-For")
 	if len(vals) == 0 {
@@ -53,6 +56,7 @@ func forwardedChain(h http.Header) []string {
 	return strings.Split(strings.Join(vals, ","), ",")
 }
 
+// parseNode разбирает IP-адрес узла из заголовка прокси.
 func parseNode(s string) (netip.Addr, bool) {
 	s = strings.Trim(strings.TrimSpace(s), "\"")
 	if ap, err := netip.ParseAddrPort(s); err == nil {

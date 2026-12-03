@@ -19,6 +19,7 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают тестовые значения и шаблоны запросов для admin.
 const (
 	// Порядок вызовов внутри транзакции проверяется упорядоченными
 	// ожиданиями pgxmock: шаблоны не пересекаются между запросами.
@@ -29,28 +30,46 @@ const (
 	// addAccGrpSQL — AddAccountGroup; accGrpsSQL — ListAccountGroups;
 	// getAccSQL — GetAccountByID и ListAccounts; countAccSQL —
 	// CountAccounts; listAccSQL — ListAccounts.
-	lockAccSQL     = "select id from accounts where id"
-	revSQL         = "select revision from accounts"
-	lockAdminsSQL  = "select id from accounts where source"
+	lockAccSQL = "select id from accounts where id"
+	// revSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	revSQL = "select revision from accounts"
+	// lockAdminsSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	lockAdminsSQL = "select id from accounts where source"
+	// countAdminsSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	countAdminsSQL = `select count\(\*\) from accounts where source`
-	updAccSQL      = "set display_name"
-	delAccSQL      = "delete from accounts where id"
-	delAccGrpSQL   = "delete from account_groups"
-	addAccGrpSQL   = "insert into account_groups"
-	accGrpsSQL     = "join access_groups g on g.id"
-	getAccSQL      = "must_change_password, failed_logins"
-	countAccSQL    = "from accounts\\s+where \\(\\$1::text is null"
-	listAccSQL     = "order by login"
+	// updAccSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	updAccSQL = "set display_name"
+	// delAccSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delAccSQL = "delete from accounts where id"
+	// delAccGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delAccGrpSQL = "delete from account_groups"
+	// addAccGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	addAccGrpSQL = "insert into account_groups"
+	// accGrpsSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	accGrpsSQL = "join access_groups g on g.id"
+	// getAccSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	getAccSQL = "must_change_password, failed_logins"
+	// countAccSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	countAccSQL = "from accounts\\s+where \\(\\$1::text is null"
+	// listAccSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	listAccSQL = "order by login"
 )
 
+// Тестовые значения задают повторяемые входные данные для admin.
 var (
+	// admG0 — фиксированный идентификатор тестовой записи.
 	admG0 = uuid.MustParse("00000000-0000-0000-0000-00000000f001")
+	// admG1 — фиксированный идентификатор тестовой записи.
 	admG1 = uuid.MustParse("00000000-0000-0000-0000-00000000f002")
+	// admG2 — фиксированный идентификатор тестовой записи.
 	admG2 = uuid.MustParse("00000000-0000-0000-0000-00000000f003")
-	admB  = uuid.MustParse("00000000-0000-0000-0000-00000000b002")
-	admC  = uuid.MustParse("00000000-0000-0000-0000-00000000c003")
+	// admB — фиксированный идентификатор тестовой записи.
+	admB = uuid.MustParse("00000000-0000-0000-0000-00000000b002")
+	// admC — фиксированный идентификатор тестовой записи.
+	admC = uuid.MustParse("00000000-0000-0000-0000-00000000c003")
 )
 
+// newAdmin — создаёт new admin для тестов.
 func newAdmin(t *testing.T) (*Admin, pgxmock.PgxPoolIface) {
 	t.Helper()
 
@@ -141,10 +160,12 @@ func groupRows(ids ...uuid.UUID) *pgxmock.Rows {
 	return r
 }
 
+// revRow — собирает тестовую строку rev row.
 func revRow(rev int64) *pgxmock.Rows {
 	return pgxmock.NewRows([]string{"revision"}).AddRow(rev)
 }
 
+// countRow — собирает тестовую строку count row.
 func countRow(n int64) *pgxmock.Rows {
 	return pgxmock.NewRows([]string{"count"}).AddRow(n)
 }
@@ -204,11 +225,15 @@ func demoteP(rev int64) AdminUpdate {
 // linksStub — подставной PublicLinkRevoker: считает вызовы и запоминает
 // учётки; err != nil — отвечает ошибкой (проверка порядка отзыва в Delete).
 type linksStub struct {
+	// calls — число вызовов тестового сервиса.
 	calls int
-	ids   []uuid.UUID
-	err   error
+	// ids — идентификаторы, ожидаемые в тесте.
+	ids []uuid.UUID
+	// err — ошибка тестового отзыва.
+	err error
 }
 
+// RevokeAccountLinks — данные для проверки revoke account links.
 func (l *linksStub) RevokeAccountLinks(
 	_ context.Context, _ *sqlcgen.Queries, accountID uuid.UUID,
 ) (int, error) {
@@ -232,6 +257,7 @@ func withLinksStub(a *Admin, err error) *linksStub {
 	return links
 }
 
+// TestAdminUpdate_DemoteLastAdmin — проверяет сценарий admin update demote last admin.
 func TestAdminUpdate_DemoteLastAdmin(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -255,6 +281,7 @@ func TestAdminUpdate_DemoteLastAdmin(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_DisableLastAdmin — проверяет сценарий admin update disable last admin.
 func TestAdminUpdate_DisableLastAdmin(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -284,6 +311,7 @@ func TestAdminUpdate_DisableLastAdmin(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_DemoteNotLast — проверяет сценарий admin update demote not last.
 func TestAdminUpdate_DemoteNotLast(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -375,6 +403,7 @@ func TestAdminUpdate_DemoteNotLast(t *testing.T) {
 	}
 }
 
+// TestAdminDelete_LastAdmin — проверяет сценарий admin delete last admin.
 func TestAdminDelete_LastAdmin(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -403,6 +432,7 @@ func TestAdminDelete_LastAdmin(t *testing.T) {
 	}
 }
 
+// TestAdminDelete_NotLast — проверяет сценарий admin delete not last.
 func TestAdminDelete_NotLast(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -437,6 +467,7 @@ func TestAdminDelete_NotLast(t *testing.T) {
 	}
 }
 
+// TestAdminDelete_NotAdmin — проверяет сценарий admin delete not admin.
 func TestAdminDelete_NotAdmin(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -466,6 +497,7 @@ func TestAdminDelete_NotAdmin(t *testing.T) {
 	}
 }
 
+// TestAdminDelete_Self — проверяет сценарий admin delete self.
 func TestAdminDelete_Self(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -488,6 +520,7 @@ func TestAdminDelete_Self(t *testing.T) {
 	}
 }
 
+// TestAdminDelete_NotFound — проверяет сценарий admin delete not found.
 func TestAdminDelete_NotFound(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -508,6 +541,7 @@ func TestAdminDelete_NotFound(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_Self — проверяет сценарий admin update self.
 func TestAdminUpdate_Self(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -547,6 +581,7 @@ func TestAdminUpdate_Self(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_LdapOnlyDisabled — проверяет сценарий admin update ldap only disabled.
 func TestAdminUpdate_LdapOnlyDisabled(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -613,6 +648,7 @@ func TestAdminUpdate_LdapOnlyDisabled(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_LdapImmutable — проверяет сценарий admin update ldap immutable.
 func TestAdminUpdate_LdapImmutable(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -726,6 +762,7 @@ func TestDedupIDs(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_VersionConflict — проверяет сценарий admin update version conflict.
 func TestAdminUpdate_VersionConflict(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -755,6 +792,7 @@ func TestAdminUpdate_VersionConflict(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_UnknownRole — проверяет сценарий admin update unknown role.
 func TestAdminUpdate_UnknownRole(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -775,6 +813,7 @@ func TestAdminUpdate_UnknownRole(t *testing.T) {
 	}
 }
 
+// TestAdminUpdate_PermissionsValidation — проверяет сценарий admin update permissions validation.
 func TestAdminUpdate_PermissionsValidation(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -1176,6 +1215,7 @@ func TestAdminDelete_RevokeLinksBeforeDelete(t *testing.T) {
 	}
 }
 
+// TestAdminGet — проверяет сценарий admin get.
 func TestAdminGet(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -1209,6 +1249,7 @@ func TestAdminGet(t *testing.T) {
 	}
 }
 
+// TestAdminGet_NotFound — проверяет сценарий admin get not found.
 func TestAdminGet_NotFound(t *testing.T) {
 	a, pool := newAdmin(t)
 
@@ -1227,6 +1268,7 @@ func TestAdminGet_NotFound(t *testing.T) {
 	}
 }
 
+// TestAdminList — проверяет сценарий admin list.
 func TestAdminList(t *testing.T) {
 	a, pool := newAdmin(t)
 

@@ -13,6 +13,7 @@ import (
 	"support_bot/internal/auth"
 )
 
+// TestClientIP проверяет сценарий client ip.
 func TestClientIP(t *testing.T) {
 	trusted, err := auth.ParseTrusted([]string{"10.0.0.0/8"})
 	if err != nil {
@@ -34,6 +35,7 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
+// TestCSRFAndOrigin проверяет сценарий csrfand origin.
 func TestCSRFAndOrigin(t *testing.T) {
 	h := CSRF("https://lk.example")(
 		http.HandlerFunc(
@@ -71,6 +73,7 @@ func TestCSRFAndOrigin(t *testing.T) {
 	}
 }
 
+// TestGates проверяет сценарий gates.
 func TestGates(t *testing.T) {
 	next := http.HandlerFunc(
 		func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) },
@@ -122,6 +125,7 @@ func TestGates(t *testing.T) {
 	}
 }
 
+// TestRateLimitMiddleware проверяет сценарий rate limit middleware.
 func TestRateLimitMiddleware(t *testing.T) {
 	limiter := auth.NewRateLimiter(1, time.Minute)
 	h := Middleware(
@@ -148,6 +152,7 @@ func TestRateLimitMiddleware(t *testing.T) {
 	}
 }
 
+// TestRateLimitRetryAfterIsNumber проверяет сценарий rate limit retry after is number.
 func TestRateLimitRetryAfterIsNumber(t *testing.T) {
 	limiter := auth.NewRateLimiter(1, time.Minute)
 	h := Middleware(

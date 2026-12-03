@@ -10,14 +10,18 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают тестовые значения и шаблоны запросов для token cleanup.
 const (
+	// purgeTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	purgeTokSQL = "delete from api_tokens"
 )
 
+// purgeBefore — данные для проверки purge before.
 func purgeBefore() pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: testNow.Add(-24 * time.Hour), Valid: true}
 }
 
+// TestPurgeTokens — проверяет сценарий purge tokens.
 func TestPurgeTokens(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -35,6 +39,7 @@ func TestPurgeTokens(t *testing.T) {
 	}
 }
 
+// TestRunTokenCleanup_CancelledContext — проверяет сценарий run token cleanup cancelled context.
 func TestRunTokenCleanup_CancelledContext(t *testing.T) {
 	s, pool := newSessions(t)
 

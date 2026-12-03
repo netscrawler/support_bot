@@ -10,7 +10,9 @@ import (
 	"support_bot/internal/pkg/httplib"
 )
 
+// Константы задают ограничения и имена, используемые HTTP-обработчиками.
 const (
+	// validationMessage содержит текст ошибки проверки HTTP-запроса.
 	validationMessage = "request validation failed"
 )
 
@@ -58,6 +60,7 @@ func FromDomain(err error) (*httplib.HTTPError, bool) {
 	}
 }
 
+// InvalidCredentials выполняет операцию invalid credentials.
 func InvalidCredentials(message string) *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusUnauthorized,
@@ -66,6 +69,7 @@ func InvalidCredentials(message string) *httplib.HTTPError {
 	)
 }
 
+// InvalidNewPassword выполняет операцию invalid new password.
 func InvalidNewPassword() *httplib.HTTPError {
 	return httplib.ValidationFailed(validationMessage, httplib.FieldError{
 		Field:   "new_password",
@@ -74,6 +78,7 @@ func InvalidNewPassword() *httplib.HTTPError {
 	})
 }
 
+// CredentialLimit выполняет операцию credential limit.
 func CredentialLimit() *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusConflict,
@@ -82,6 +87,7 @@ func CredentialLimit() *httplib.HTTPError {
 	)
 }
 
+// LastLocalAdmin выполняет операцию last local admin.
 func LastLocalAdmin() *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusConflict,
@@ -90,6 +96,7 @@ func LastLocalAdmin() *httplib.HTTPError {
 	)
 }
 
+// SelfModification выполняет операцию self modification.
 func SelfModification(message string) *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusConflict,
@@ -98,6 +105,7 @@ func SelfModification(message string) *httplib.HTTPError {
 	)
 }
 
+// LDAPImmutable выполняет операцию ldapimmutable.
 func LDAPImmutable() *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusUnprocessableEntity,
@@ -106,6 +114,7 @@ func LDAPImmutable() *httplib.HTTPError {
 	)
 }
 
+// LoginTaken выполняет операцию login taken.
 func LoginTaken() *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusConflict,
@@ -114,6 +123,7 @@ func LoginTaken() *httplib.HTTPError {
 	)
 }
 
+// GroupNameTaken выполняет операцию group name taken.
 func GroupNameTaken() *httplib.HTTPError {
 	return httplib.NewHTTPError(
 		http.StatusConflict,

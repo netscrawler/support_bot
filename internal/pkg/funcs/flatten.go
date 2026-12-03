@@ -1,3 +1,4 @@
+// Package funcs содержит вспомогательные функции обработки данных.
 package funcs
 
 import (
@@ -5,6 +6,7 @@ import (
 	"strings"
 )
 
+// Flatten разворачивает вложенные карты в ключи с точечной записью и удаляет заданные префиксы.
 func Flatten(m map[string]any, stripPrefixes ...string) map[string]any {
 	out := make(map[string]any)
 
@@ -15,6 +17,7 @@ func Flatten(m map[string]any, stripPrefixes ...string) map[string]any {
 	return out
 }
 
+// flatten рекурсивно разворачивает карты и массивы объектов, сохраняя прочие значения.
 func flatten(prefix string, v any, out map[string]any, stripPrefixes []string) {
 	prefix = stripPrefix(prefix, stripPrefixes)
 
@@ -63,6 +66,7 @@ func flatten(prefix string, v any, out map[string]any, stripPrefixes []string) {
 	}
 }
 
+// stripPrefix удаляет первый совпавший префикс из точечного пути ключа.
 func stripPrefix(key string, prefixes []string) string {
 	for _, p := range prefixes {
 		if key == p {

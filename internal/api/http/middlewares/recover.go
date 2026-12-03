@@ -6,6 +6,7 @@ import (
 	"support_bot/internal/pkg/httplib"
 )
 
+// RecoverMiddleware преобразует панику обработчика в ответ об ошибке сервера.
 func (mw *MW) RecoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {

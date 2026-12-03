@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// newTestLimiter — создаёт new test limiter для тестов.
 func newTestLimiter(now *time.Time) *RateLimiter {
 	rl := NewRateLimiter(20, time.Minute)
 
@@ -15,6 +16,7 @@ func newTestLimiter(now *time.Time) *RateLimiter {
 	return rl
 }
 
+// TestRateLimiter — проверяет сценарий rate limiter.
 func TestRateLimiter(t *testing.T) {
 	now := time.Unix(1000, 0)
 	rl := newTestLimiter(&now)
@@ -42,6 +44,7 @@ func TestRateLimiter(t *testing.T) {
 	}
 }
 
+// TestRateLimiterCleanup — проверяет сценарий rate limiter cleanup.
 func TestRateLimiterCleanup(t *testing.T) {
 	now := time.Unix(1000, 0)
 	rl := newTestLimiter(&now)
@@ -62,6 +65,7 @@ func TestRateLimiterCleanup(t *testing.T) {
 	}
 }
 
+// TestRateLimiterPrefix — проверяет сценарий rate limiter prefix.
 func TestRateLimiterPrefix(t *testing.T) {
 	now := time.Unix(1000, 0)
 	rl := newTestLimiter(&now)
@@ -103,6 +107,7 @@ func TestRateLimiterPrefix(t *testing.T) {
 	}
 }
 
+// TestRateLimiterCleanupV6 — проверяет сценарий rate limiter cleanup v6.
 func TestRateLimiterCleanupV6(t *testing.T) {
 	now := time.Unix(1000, 0)
 	rl := newTestLimiter(&now)

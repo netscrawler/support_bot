@@ -5,15 +5,22 @@ import (
 	"time"
 )
 
+// PeriodName задаёт календарный интервал данных отчёта.
 type PeriodName string
 
+// Периоды задают текущий или предыдущий календарный интервал.
 const (
-	PeriodToday     PeriodName = "today"
+	// PeriodToday — текущий день.
+	PeriodToday PeriodName = "today"
+	// PeriodYesterday — предыдущий день.
 	PeriodYesterday PeriodName = "yesterday"
-	PeriodWeek      PeriodName = "week"
-	PeriodMonth     PeriodName = "month"
+	// PeriodWeek — последние семь дней.
+	PeriodWeek PeriodName = "week"
+	// PeriodMonth — предыдущий календарный месяц.
+	PeriodMonth PeriodName = "month"
 )
 
+// periodCodes сопоставляет периодам короткие коды для Telegram callback data.
 var periodCodes = map[PeriodName]string{
 	PeriodToday:     "t",
 	PeriodYesterday: "y",
@@ -38,6 +45,7 @@ func ParsePeriod(s string) (PeriodName, error) {
 // Code возвращает короткий код для callback data.
 func (p PeriodName) Code() string { return periodCodes[p] }
 
+// PeriodByCode находит период по короткому коду; второй результат сообщает об успехе.
 func PeriodByCode(code string) (PeriodName, bool) {
 	for p, c := range periodCodes {
 		if c == code {

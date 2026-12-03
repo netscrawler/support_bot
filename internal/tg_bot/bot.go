@@ -1,3 +1,4 @@
+// Package tgbot обрабатывает обновления Telegram-бота.
 package tgbot
 
 import (

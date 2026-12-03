@@ -1,3 +1,4 @@
+// Package text_test проверяет шаблонные текстовые функции через публичный API.
 package text_test
 
 import (

@@ -1,3 +1,4 @@
+// Package auth проверяет учётные данные и права пользователей.
 package auth
 
 import (
@@ -19,31 +20,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Ошибки обозначают причины отказа в административных операциях.
 var (
 	// ErrLastLocalAdmin — изменение привело бы к нулю включённых local-admin
-	// (LK-USR-03): транзакция откатывается, обработчик отвечает
+	// транзакция откатывается, обработчик отвечает
 	// 409 last_local_admin.
 	ErrLastLocalAdmin = errors.New("last enabled local admin")
 
 	// ErrSelfModification — админ меняет роль или флаг disabled собственной
-	// учётки (LK-USR-03); обработчик отвечает 409 self_modification_forbidden.
+	// учётки; обработчик отвечает 409 self_modification_forbidden.
 	ErrSelfModification = errors.New("self modification forbidden")
 
 	// ErrLdapImmutable — попытка изменить поля ldap-учётки, кроме disabled
-	// (LK-USR-02: их определяет AD); обработчик отвечает 422.
+	// (эти поля определяет AD); обработчик отвечает 422.
 	ErrLdapImmutable = errors.New("ldap account is immutable except disabled")
 
-	// ErrLoginTaken — логин уже занят другой учёткой (LK-USR-02); обработчик
+	// ErrLoginTaken — логин уже занят другой учёткой; обработчик
 	// отвечает 409 login_taken.
 	ErrLoginTaken = errors.New("login already taken")
 )
 
+// Константы задают значения и ограничения для admin.
 const (
 	// pgUniqueViolation — код ошибки PostgreSQL «нарушение уникальности»:
 	// коллизия логина при создании учётки.
 	pgUniqueViolation = "23505"
 
-	// objSession — ObjectType событий завершения сессий (см. session.go).
+	// objSession — тип объекта в аудите завершения сессий.
 	objSession = "session"
 
 	// keySessions — количество завершённых сессий в деталях аудита.
@@ -55,81 +58,124 @@ const (
 
 // AccountGroup — привязка учётки к группе доступа в снимке AdminAccount.
 type AccountGroup struct {
-	ID   uuid.UUID
+	// ID — уникальный идентификатор записи.
+	ID uuid.UUID
+	// Name — отображаемое имя.
 	Name string
 }
 
-// AdminAccount — снимок учётки для админских чтений (LK-USR-01): логин, ФИО,
+// AdminAccount — снимок учётки для админских чтений: логин, ФИО,
 // источник, роль, полномочия, группы, флаги disabled/locked, последний вход.
 type AdminAccount struct {
-	ID                 uuid.UUID
-	Login              string
-	DisplayName        string
-	Email              string
-	Source             string
-	Role               string
-	Permissions        []string
-	Disabled           bool
-	Locked             bool
+	// ID — уникальный идентификатор записи.
+	ID uuid.UUID
+	// Login — нормализованный логин учётной записи.
+	Login string
+	// DisplayName — отображаемое имя пользователя.
+	DisplayName string
+	// Email — адрес электронной почты.
+	Email string
+	// Source — источник учётной записи.
+	Source string
+	// Role — роль пользователя.
+	Role string
+	// Permissions — дополнительные полномочия учётной записи.
+	Permissions []string
+	// Disabled — признак отключённой учётной записи.
+	Disabled bool
+	// Locked — признак временной блокировки входа.
+	Locked bool
+	// MustChangePassword — признак обязательной смены пароля.
 	MustChangePassword bool
-	LastLoginAt        time.Time
-	CreatedAt          time.Time
-	Groups             []AccountGroup
-	Revision           int64
+	// LastLoginAt — время последнего успешного входа.
+	LastLoginAt time.Time
+	// CreatedAt — время создания записи.
+	CreatedAt time.Time
+	// Groups — группы доступа пользователя.
+	Groups []AccountGroup
+	// Revision — версия записи для проверки конкурентного изменения.
+	Revision int64
 }
 
 // AdminListFilter — фильтры списка учёток; nil-поля не фильтруют.
 type AdminListFilter struct {
-	Q, Source, Role *string
-
-	Disabled      *bool
-	Limit, Offset int32
+	// Q — строка поиска по учётным записям.
+	Q *string
+	// Source — источник учётной записи.
+	Source *string
+	// Role — роль пользователя.
+	Role *string
+	// Disabled — признак отключённой учётной записи.
+	Disabled *bool
+	// Limit — максимальное число записей на странице.
+	Limit int32
+	// Offset — число пропускаемых записей.
+	Offset int32
 }
 
-// AdminUpdate — полная замена изменяемых полей учётки (LK-USR-02).
+// AdminUpdate — полная замена изменяемых полей учётки.
 // Login и source не изменяются; ExpectedRevision — ревизия для If-Match.
 type AdminUpdate struct {
+	// ExpectedRevision — версия, которую клиент ожидает изменить.
 	ExpectedRevision int64
-
+	// DisplayName — отображаемое имя пользователя.
 	DisplayName string
-	Email       string
-	Role        string
+	// Email — адрес электронной почты.
+	Email string
+	// Role — роль пользователя.
+	Role string
+	// Permissions — дополнительные полномочия учётной записи.
 	Permissions []string
-	Disabled    bool
-	GroupIDs    []uuid.UUID
+	// Disabled — признак отключённой учётной записи.
+	Disabled bool
+	// GroupIDs — идентификаторы групп доступа.
+	GroupIDs []uuid.UUID
 }
 
-// AdminCreate — создание local-учётки (LK-USR-02): роль, stored-полномочия,
+// AdminCreate — создание local-учётки: роль, stored-полномочия,
 // группы и начальный пароль. Пароль хешируется и в аудит/логи не попадает.
 type AdminCreate struct {
-	Login       string
+	// Login — нормализованный логин учётной записи.
+	Login string
+	// DisplayName — отображаемое имя пользователя.
 	DisplayName string
-	Email       string
-	Role        string
+	// Email — адрес электронной почты.
+	Email string
+	// Role — роль пользователя.
+	Role string
+	// Permissions — дополнительные полномочия учётной записи.
 	Permissions []string
-	GroupIDs    []uuid.UUID
-	Password    string
+	// GroupIDs — идентификаторы групп доступа.
+	GroupIDs []uuid.UUID
+	// Password — пароль в открытом виде до хеширования.
+	Password string
 }
 
 // accDiff — изменяемые поля учётки для audit.Diff.
 type accDiff struct {
-	DisplayName string   `json:"display_name"`
-	Email       string   `json:"email"`
-	Role        string   `json:"role"`
+	// DisplayName — отображаемое имя пользователя.
+	DisplayName string `json:"display_name"`
+	// Email — адрес электронной почты.
+	Email string `json:"email"`
+	// Role — роль пользователя.
+	Role string `json:"role"`
+	// Permissions — дополнительные полномочия учётной записи.
 	Permissions []string `json:"permissions"`
-	Groups      []string `json:"groups"`
-	Disabled    bool     `json:"disabled"`
+	// Groups — группы доступа пользователя.
+	Groups []string `json:"groups"`
+	// Disabled — признак отключённой учётной записи.
+	Disabled bool `json:"disabled"`
 }
 
 // Admin — админские операции над учётками: правка, удаление, чтение
-// (LK-USR-01..04). Каждое изменение — одна транзакция с аудитом; актор
-// берётся из ctx (audit.WithActor).
+// Каждое изменение — одна транзакция с аудитом; актор берётся из контекста.
 type Admin struct {
+	// pool — доступ к базе данных.
 	pool SessionDB
-	now  func() time.Time
-
+	// now — источник текущего времени.
+	now func() time.Time
 	// revoker отзывает выданные учётке доступы при её отключении, удалении
-	// и потере эффективного publish_reports (D4).
+	// и потере эффективного publish_reports.
 	revoker Revoker
 }
 
@@ -142,14 +188,14 @@ func NewAdmin(pool SessionDB) *Admin {
 	return a
 }
 
-// Update меняет учётку в одной транзакции (LK-USR-02): If-Match по ревизии,
+// Update меняет учётку в одной транзакции: If-Match по ревизии,
 // полный аудит изменений, полная замена групп (только local). Инвариант D3:
 // понижение или отключение включённого local-admin выполняется под блокировкой
 // всех включённых local-admin; если после изменения их ноль — ErrLastLocalAdmin
 // и откат. Админ не может менять роль/флаг disabled себе — ErrSelfModification.
 // У ldap-учётки меняется только disabled, остальное — ErrLdapImmutable.
 // Отключение учётки отзывает её сессии, API-токены, коды привязки и публичные
-// ссылки, потеря эффективного publish_reports — публичные ссылки (D4);
+// ссылки, потеря эффективного publish_reports — публичные ссылки;
 // включение отозванное не возвращает.
 // Учётки нет — models.ErrNotFound, ревизия чужая — *store.VersionConflictError.
 func (a *Admin) Update(
@@ -238,12 +284,12 @@ func (a *Admin) updateTx(
 	return out, nil
 }
 
-// Delete удаляет учётку в одной транзакции (LK-USR-04): каскад БД чистит
+// Delete удаляет учётку в одной транзакции: каскад БД чистит
 // сессии, токены и группы, публичные ссылки создателя отзываются перед
-// удалением строки (LK-PUB-03, D4). Себя удалить нельзя —
+// удалением строки. Себя удалить нельзя —
 // ErrSelfModification; удаление включённого local-admin — под блокировкой
 // всех включённых local-admin, если это последний — ErrLastLocalAdmin
-// и откат (D3). Учётки нет — models.ErrNotFound.
+// и откат. Учётки нет — models.ErrNotFound.
 func (a *Admin) Delete(
 	ctx context.Context,
 	actorID, accountID uuid.UUID,
@@ -274,7 +320,7 @@ func (a *Admin) Delete(
 			}
 		}
 
-		// Ссылки создателя отзываются до удаления строки (LK-PUB-03):
+		// Ссылки создателя отзываются до удаления строки:
 		// после DELETE отзыв по account_id не нашёл бы ссылок. Сессии,
 		// токены и группы чистит каскад — credentials не отзываем.
 		links, err := a.revoker.RevokePublicLinks(ctx, q, accountID)
@@ -346,7 +392,7 @@ func (a *Admin) Get(
 	return a.snapshot(row, groups), nil
 }
 
-// List возвращает страницу учёток и общее число по фильтру (LK-USR-01);
+// List возвращает страницу учёток и общее число по фильтру;
 // группы каждой учётки дочитываются отдельно.
 func (a *Admin) List(
 	ctx context.Context,
@@ -386,7 +432,7 @@ func (a *Admin) List(
 	return items, total, nil
 }
 
-// Create создаёт local-учётку в одной транзакции (LK-USR-02): логин
+// Create создаёт local-учётку в одной транзакции: логин
 // нормализуется и проверяется, начальный пароль хешируется с флагом
 // обязательной смены при первом входе, группы назначаются сразу (только
 // существующие ID). Занятый логин — ErrLoginTaken; невалидные логин, пароль,
@@ -467,7 +513,7 @@ func (a *Admin) Create(
 	return out, nil
 }
 
-// Unlock снимает временную блокировку входа в одной транзакции (LK-USR-02):
+// Unlock снимает временную блокировку входа в одной транзакции:
 // failed_logins = 0, locked_until = NULL; аудит account.unlock. Учётки нет —
 // models.ErrNotFound.
 func (a *Admin) Unlock(ctx context.Context, accountID uuid.UUID) error {
@@ -491,7 +537,7 @@ func (a *Admin) Unlock(ctx context.Context, accountID uuid.UUID) error {
 }
 
 // EvictAccountSessions завершает все сессии учётки в одной транзакции
-// (LK-AUTH-05: токен не управляет сессиями) — только сессии, API-токены не
+// — только сессии, API-токены не
 // трогаются; количество — в деталях события session.evict. Учётки нет —
 // models.ErrNotFound.
 func (a *Admin) EvictAccountSessions(
@@ -550,7 +596,7 @@ func validateAdminCreate(p AdminCreate) ([]string, error) {
 }
 
 // checkGroupsExist проверяет каждую группу на существование: неизвестный ID —
-// 422 validation_failed по полю groups (LK-USR-02).
+// 422 validation_failed по полю groups.
 func checkGroupsExist(
 	ctx context.Context,
 	q *sqlcgen.Queries,
@@ -597,10 +643,14 @@ func dedupIDs(ids []uuid.UUID) []uuid.UUID {
 // accCreateDiff — поля создаваемой учётки для audit.Diff; пароль и его хеш
 // сюда не входят.
 type accCreateDiff struct {
-	Login              string `json:"login"`
-	Role               string `json:"role"`
-	Source             string `json:"source"`
-	MustChangePassword bool   `json:"must_change_password"`
+	// Login — нормализованный логин учётной записи.
+	Login string `json:"login"`
+	// Role — роль пользователя.
+	Role string `json:"role"`
+	// Source — источник учётной записи.
+	Source string `json:"source"`
+	// MustChangePassword — признак обязательной смены пароля.
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 // writeCreateAudit пишет событие account.create — как ctl user create.
@@ -704,7 +754,7 @@ func readAccountForUpdate(
 }
 
 // selfModification — админ меняет роль или флаг disabled собственной
-// учётки (LK-USR-03).
+// учётки.
 func selfModification(
 	actorID, accountID uuid.UUID,
 	row sqlcgen.GetAccountByIDForUpdateRow,
@@ -714,9 +764,9 @@ func selfModification(
 		(p.Role != row.Role || (p.Disabled && !row.Disabled))
 }
 
-// checkAccountImmutable проверяет неизменность ldap-учётки (LK-USR-02,
-// включая группы: их назначает только сопоставление с AD) и возвращает
-// признак понижения включённого local-admin (D3).
+// checkAccountImmutable проверяет неизменность ldap-учётки, включая группы,
+// назначаемые только сопоставлением с AD, и возвращает
+// признак понижения включённого local-admin.
 func checkAccountImmutable(
 	row sqlcgen.GetAccountByIDForUpdateRow,
 	p AdminUpdate,
@@ -855,7 +905,7 @@ func finishDelete(
 		}
 	}
 
-	// Логин сохраняется в аудите текстом: внешнего ключа нет (LK-USR-04).
+	// Логин сохраняется в аудите текстом: внешнего ключа нет.
 	return audit.Write(ctx, q, audit.Event{
 		Action: "account.delete", ObjectType: objAccount,
 		ObjectKey: row.Login, Result: audit.ResultSuccess,
@@ -906,7 +956,7 @@ func writeUpdateAudit(
 }
 
 // revokeForUpdate отзывает выданные учётке доступы при её отключении
-// (disabled false→true) или потере эффективного publish_reports (D4):
+// (disabled false→true) или потере эффективного publish_reports:
 // отключение — сессии, API-токены, коды привязки и публичные ссылки;
 // потеря полномочия у включённой учётки — только ссылки, ровно один отзыв
 // (при отключении с потерей полномочия второго не нужно). Возвращает
@@ -949,7 +999,7 @@ func (a *Admin) revokeForUpdate(
 }
 
 // lostPublishReports — учётка теряет эффективное полномочие публикации
-// (D4): сравнение EffectivePermissions до и после изменения. Для ldap-учётки
+// : сравнение EffectivePermissions до и после изменения. Для ldap-учётки
 // EffectivePermissions игнорирует stored при не-editor.
 func lostPublishReports(
 	oldRole string, oldStored []string,
@@ -1081,7 +1131,7 @@ func toAccountGroups(rows []sqlcgen.ListAccountGroupsRow) []AccountGroup {
 }
 
 // locked — действует ли на момент now временная блокировка входа;
-// она инвариант local-admin не отменяет (LK-USR-03).
+// она инвариант local-admin не отменяет.
 func locked(until pgtype.Timestamptz, now time.Time) bool {
 	return until.Valid && until.Time.After(now)
 }

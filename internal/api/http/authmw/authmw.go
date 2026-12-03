@@ -1,3 +1,4 @@
+// Package authmw проверяет сессии, токены и права доступа в HTTP-запросах.
 package authmw
 
 import (
@@ -24,6 +25,7 @@ var (
 	ErrPermissionDenied       = httperrors.PermissionDenied()
 )
 
+// SessionOnly перечисляет маршруты, доступные только по сессии.
 var SessionOnly = []string{
 	"POST /api/v1/auth/tokens",
 	"GET /api/v1/auth/sessions",
@@ -33,11 +35,13 @@ var SessionOnly = []string{
 	"DELETE /api/v1/lk/users/{user_id}/sessions",
 }
 
+// passwordChangeAllowed перечисляет маршруты, разрешённые до обязательной смены пароля.
 var passwordChangeAllowed = []string{
 	"GET /api/v1/auth/me",
 	"POST /api/v1/auth/password",
 }
 
+// WithSession проверяет сессионную cookie и добавляет пользователя в контекст.
 func WithSession(
 	r *http.Request,
 	p auth.Principal,
@@ -51,12 +55,14 @@ func WithSession(
 	})
 }
 
+// bearerToken извлекает Bearer-токен из заголовка авторизации.
 func bearerToken(h string) (string, bool) {
 	scheme, tok, ok := strings.Cut(h, " ")
 
 	return tok, ok && strings.EqualFold(scheme, "Bearer") && tok != ""
 }
 
+// Authenticate проверяет сессию или API-токен запроса.
 func Authenticate(
 	s *auth.Sessions,
 	trusted []netip.Prefix,
@@ -108,6 +114,7 @@ func Authenticate(
 	}
 }
 
+// authToken выполняет операцию auth token.
 func authToken(
 	s *auth.Sessions,
 	w http.ResponseWriter,
@@ -145,12 +152,14 @@ func authToken(
 	next.ServeHTTP(w, r.WithContext(WithSession(r, p, trusted)))
 }
 
+// originOK проверяет источник HTTP-запроса.
 func originOK(r *http.Request, publicOrigin string) bool {
 	o := r.Header.Get("Origin")
 
 	return o == "" || o == strings.TrimSuffix(publicOrigin, "/")
 }
 
+// CheckOrigin отклоняет запросы с недоверенным заголовком Origin.
 func CheckOrigin(publicOrigin string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +174,7 @@ func CheckOrigin(publicOrigin string) func(http.Handler) http.Handler {
 	}
 }
 
+// CheckCSRF проверяет защиту от подделки запроса для сессии.
 func CheckCSRF(r *http.Request, p auth.Principal, publicOrigin string) bool {
 	if p.Method == audit.MethodToken {
 		return true
@@ -176,6 +186,7 @@ func CheckCSRF(r *http.Request, p auth.Principal, publicOrigin string) bool {
 		subtle.ConstantTimeCompare([]byte(token), []byte(p.CSRFToken)) == 1
 }
 
+// CSRF применяет проверку CSRF к изменяющим запросам.
 func CSRF(publicOrigin string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +215,7 @@ func CSRF(publicOrigin string) func(http.Handler) http.Handler {
 	}
 }
 
+// RequireSession требует сессионную авторизацию.
 func RequireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p, ok := auth.PrincipalFrom(
@@ -219,6 +231,7 @@ func RequireSession(next http.Handler) http.Handler {
 	})
 }
 
+// RequirePasswordChange ограничивает доступ до обязательной смены пароля.
 func RequirePasswordChange(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p, ok := auth.PrincipalFrom(
@@ -234,6 +247,7 @@ func RequirePasswordChange(next http.Handler) http.Handler {
 	})
 }
 
+// RequirePerm требует заданное разрешение пользователя.
 func RequirePerm(perm auth.Perm) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -249,6 +263,7 @@ func RequirePerm(perm auth.Perm) func(http.Handler) http.Handler {
 	}
 }
 
+// Middleware ограничивает частоту HTTP-запросов.
 func Middleware(
 	rl *auth.RateLimiter,
 	trusted []netip.Prefix,

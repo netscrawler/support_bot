@@ -1,3 +1,4 @@
+// Package maxbot обрабатывает команды и сообщения бота Max.
 package maxbot
 
 import (

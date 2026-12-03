@@ -1,3 +1,4 @@
+// Package orchestrator координирует запуск, доставку и очистку отчётов.
 package orchestrator
 
 import (

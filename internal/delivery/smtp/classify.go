@@ -1,3 +1,4 @@
+// Package smtp отправляет отчёты по электронной почте.
 package smtp
 
 import (

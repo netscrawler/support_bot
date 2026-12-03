@@ -19,9 +19,13 @@ import (
 // создание, чтение, полная замена, удаление, разблокировка, завершение
 // сессий и управление API-токенами. Все маршруты — под правом users.manage.
 type UsersHandler struct {
+	// admin сервис администрирования учётных записей.
 	admin    *auth.Admin
+	// sessions сервис серверных сессий.
 	sessions *auth.Sessions
+	// maxBody максимальный размер тела запроса в байтах.
 	maxBody  int64
+	// log журнал событий обработчика.
 	log      *slog.Logger
 }
 

@@ -1,3 +1,4 @@
+// Package appmetrica получает данные из AppMetrica.
 package appmetrica
 
 import (
@@ -17,13 +18,18 @@ import (
 	"support_bot/internal/pkg/retry"
 )
 
+// Collector получает отчёты и список приложений через API AppMetrica.
 type Collector struct {
+	// cfg содержит учётные данные и настройки таймаута.
 	cfg    *Config
+	// client выполняет HTTP-запросы с повтором временных ошибок.
 	client *http.Client
 
+	// log записывает события запросов к API.
 	log *slog.Logger
 }
 
+// NewCollector создаёт коллектор с повтором временных HTTP-ошибок.
 func NewCollector(cfg *Config, log *slog.Logger) *Collector {
 	rt := retry.NewRoundTripper(http.DefaultTransport)
 	client := &http.Client{Transport: rt, Timeout: cfg.Timeout}
@@ -35,6 +41,7 @@ func NewCollector(cfg *Config, log *slog.Logger) *Collector {
 	}
 }
 
+// Fetch загружает отчёт по URL и преобразует JSON или CSV в строки данных.
 func (c *Collector) Fetch(
 	ctx context.Context,
 	target string,
@@ -83,6 +90,7 @@ func (c *Collector) Fetch(
 	}
 }
 
+// GetApplications возвращает доступные пользователю приложения AppMetrica.
 func (c *Collector) GetApplications(
 	ctx context.Context,
 ) ([]SupportedApplications, error) {
@@ -125,6 +133,7 @@ func (c *Collector) GetApplications(
 	return apps, nil
 }
 
+// do добавляет OAuth-токен и принимает только успешный ответ API.
 func (c *Collector) do(req *http.Request) (*http.Response, error) {
 	req.Header.Set("Authorization", "OAuth "+c.cfg.OAuthToken.Value())
 
@@ -142,6 +151,7 @@ func (c *Collector) do(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
+// processJSONResponse сопоставляет значения измерений и метрик с именами из запроса.
 func (c *Collector) processJSONResponse(
 	resp *http.Response,
 ) ([]map[string]any, error) {
@@ -153,6 +163,7 @@ func (c *Collector) processJSONResponse(
 
 	result := make([]map[string]any, 0, len(report.Data))
 
+	// API возвращает значения отдельно от имён колонок; отсутствующие значения остаются nil.
 	for _, row := range report.Data {
 		m := make(map[string]any)
 
@@ -178,6 +189,7 @@ func (c *Collector) processJSONResponse(
 	return result, nil
 }
 
+// processCSVResponse читает CSV с возможным BOM и дополняет короткие строки nil.
 func (c *Collector) processCSVResponse(
 	resp *http.Response,
 ) ([]map[string]any, error) {

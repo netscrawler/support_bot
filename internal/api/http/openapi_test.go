@@ -15,8 +15,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// specPath указывает путь к опубликованной спецификации OpenAPI.
 var specPath = "/api/v1/openapi.yaml"
 
+// diffRoutes находит различия между маршрутами сервера и описанными маршрутами.
 func diffRoutes(
 	registered, documented []string,
 ) (notDocumented, notRegistered []string) {
@@ -35,6 +37,7 @@ func diffRoutes(
 	return notDocumented, notRegistered
 }
 
+// TestDiffRoutes проверяет сценарий diff routes.
 func TestDiffRoutes(t *testing.T) {
 	tests := []struct {
 		name                     string
@@ -69,6 +72,7 @@ func TestDiffRoutes(t *testing.T) {
 	}
 }
 
+// TestOpenAPI_MatchesRoutes проверяет сценарий open api matches routes.
 func TestOpenAPI_MatchesRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	s := New(
@@ -124,6 +128,7 @@ func TestOpenAPI_MatchesRoutes(t *testing.T) {
 	}
 }
 
+// TestOpenAPI_Served проверяет сценарий open api served.
 func TestOpenAPI_Served(t *testing.T) {
 	rec := serve(t, true, http.MethodGet, specPath)
 

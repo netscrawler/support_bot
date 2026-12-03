@@ -1,3 +1,4 @@
+// Package delivery направляет готовые отчёты в выбранные каналы доставки.
 package delivery
 
 import (

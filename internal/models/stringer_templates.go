@@ -1,6 +1,8 @@
 package models
 
+// Шаблоны задают текстовое представление адресата, экспорта и отчёта.
 const (
+	// recipientStringTemplate форматирует адресата доставки как HTML.
 	recipientStringTemplate = `
 <b>{{.Name}}</b>
 
@@ -47,6 +49,7 @@ const (
 {{end}}
 `
 
+	// exportStringTemplate форматирует настройки экспорта.
 	exportStringTemplate = `
 <ul>
     <li><b>Формат:</b> <code>{{.Format}}</code></li>
@@ -62,6 +65,7 @@ const (
 </ul>
 `
 
+	// reportInfoStringTemplate форматирует сводку отчёта как HTML.
 	reportInfoStringTemplate = `
 <h2>{{.Name}}</h2>
 

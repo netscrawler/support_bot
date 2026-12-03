@@ -7,6 +7,7 @@ import (
 	"support_bot/internal/models"
 )
 
+// TestDatasetHash проверяет устойчивость хэша к порядку ключей и учёт порядка строк.
 func TestDatasetHash(t *testing.T) {
 	base := models.Dataset{
 		"s": {{"a": 1, "b": "x"}, {"a": 2, "b": "y"}},
@@ -18,8 +19,11 @@ func TestDatasetHash(t *testing.T) {
 	}
 
 	cases := []struct {
+		// name — проверяемый сценарий.
 		name string
-		ds   models.Dataset
+		// ds — данные для вычисления хэша.
+		ds models.Dataset
+		// same — должен ли хэш совпасть с базовым.
 		same bool
 	}{
 		{
@@ -49,6 +53,7 @@ func TestDatasetHash(t *testing.T) {
 	}
 }
 
+// TestDatasetHash_Unmarshalable проверяет пустой хэш при ошибке JSON-кодирования.
 func TestDatasetHash_Unmarshalable(t *testing.T) {
 	if h := (models.Dataset{"s": {{"a": math.NaN()}}}).Hash(); h != "" {
 		t.Errorf("Hash() = %q, want empty string", h)

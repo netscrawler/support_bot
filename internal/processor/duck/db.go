@@ -1,3 +1,4 @@
+// Package duck выполняет SQL-обработку данных в DuckDB.
 package duck
 
 import (

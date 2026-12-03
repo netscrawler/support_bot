@@ -1,3 +1,4 @@
+// Package luapkg преобразует значения между Lua и Go.
 package luapkg
 
 import (
@@ -9,6 +10,7 @@ import (
 	luaEngine "github.com/yuin/gopher-lua"
 )
 
+// LuaTableToGoData преобразует таблицу листов Lua в строки данных отчёта.
 func LuaTableToGoData(
 	t *luaEngine.LTable,
 ) (map[string][]map[string]any, error) {
@@ -48,6 +50,7 @@ func LuaTableToGoData(
 	return out, nil
 }
 
+// LuaValueToGo преобразует число, строку, логическое значение или таблицу Lua в Go.
 func LuaValueToGo(v luaEngine.LValue) any {
 	switch x := v.(type) {
 	case luaEngine.LString:
@@ -76,6 +79,7 @@ func LuaValueToGo(v luaEngine.LValue) any {
 	}
 }
 
+// LuaTableToGo преобразует таблицу Lua с числовыми ключами в срез, а остальные — в карту.
 func LuaTableToGo(t *luaEngine.LTable) any {
 	maxn := t.MaxN()
 
@@ -99,6 +103,7 @@ func LuaTableToGo(t *luaEngine.LTable) any {
 	return m
 }
 
+// GoValueToLua преобразует значения Go в скалярные или табличные значения Lua.
 func GoValueToLua(ls *luaEngine.LState, v any) luaEngine.LValue {
 	if v == nil {
 		return luaEngine.LNil
@@ -162,6 +167,7 @@ func GoValueToLua(ls *luaEngine.LState, v any) luaEngine.LValue {
 	}
 }
 
+// ReflectToLua преобразует указатели, структуры, срезы и карты со строковыми ключами в Lua.
 func ReflectToLua(ls *luaEngine.LState, v any) luaEngine.LValue {
 	rv := reflect.ValueOf(v)
 
@@ -229,6 +235,7 @@ func ReflectToLua(ls *luaEngine.LState, v any) luaEngine.LValue {
 	}
 }
 
+// MapResultToLua преобразует листы и строки отчёта в таблицу Lua.
 func MapResultToLua(
 	ls *luaEngine.LState,
 	data map[string][]map[string]any,

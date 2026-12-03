@@ -1,3 +1,4 @@
+// Package collector_test проверяет контракты сбора данных через публичный API.
 package collector_test
 
 import (

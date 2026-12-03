@@ -7,6 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// StructToYAMLNode преобразует структуру в YAML-узел, используя теги yaml и comment полей.
 func StructToYAMLNode(v any) (*yaml.Node, error) {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() == reflect.Pointer {

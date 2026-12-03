@@ -10,12 +10,14 @@ import (
 // виден только учётке-владельцу.
 type restricted struct{ owner uuid.UUID }
 
+// VisibleTo — данные для проверки visible to.
 func (r restricted) VisibleTo(
 	p Principal,
 ) bool {
 	return p.AccountID == r.owner
 }
 
+// TestVisible_ObjectWithoutRules — проверяет сценарий visible object without rules.
 func TestVisible_ObjectWithoutRules(t *testing.T) {
 	// Объект без ограниченной видимости виден всем, включая пустую учётку.
 	if !Visible(Principal{}, struct{}{}) {
@@ -23,6 +25,7 @@ func TestVisible_ObjectWithoutRules(t *testing.T) {
 	}
 }
 
+// TestVisible_RespectsObjectRules — проверяет сценарий visible respects object rules.
 func TestVisible_RespectsObjectRules(t *testing.T) {
 	obj := restricted{owner: uuid.New()}
 

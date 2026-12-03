@@ -1,3 +1,4 @@
+// Package metabase получает данные из Metabase.
 package metabase
 
 import (
@@ -12,10 +13,13 @@ import (
 	"github.com/netscrawler/metabase-public-api"
 )
 
+// Metabase получает результаты публичных карточек Metabase через HTTP.
 type Metabase struct {
+	// client выполняет запросы к Metabase.
 	client *metabase.Client
 }
 
+// New создаёт клиент Metabase с повтором временных ошибок и пятиминутным тайм-аутом.
 func New(baseURL string) *Metabase {
 	rt := retry.NewRoundTripper(http.DefaultTransport)
 	client := http.Client{Transport: rt, Timeout: 5 * time.Minute}
@@ -23,6 +27,7 @@ func New(baseURL string) *Metabase {
 	return &Metabase{client: metabase.NewClient(baseURL, &client)}
 }
 
+// Fetch выполняет карточку Metabase с категориальными фильтрами и декодирует JSON-строки.
 func (m *Metabase) Fetch(
 	ctx context.Context,
 	cardUUID string,

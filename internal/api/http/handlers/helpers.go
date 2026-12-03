@@ -27,6 +27,7 @@ func pathUUID(
 	return id, true
 }
 
+// principal получает авторизованного пользователя из запроса.
 func principal(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
 	p, ok := auth.PrincipalFrom(r.Context())
 	if !ok {
@@ -38,6 +39,7 @@ func principal(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
 	return p, true
 }
 
+// respondJSON записывает JSON-ответ и регистрирует ошибку записи.
 func respondJSON(
 	w http.ResponseWriter,
 	r *http.Request,

@@ -60,6 +60,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	h.noContent(w)
 }
 
+// noContent записывает успешный ответ без тела.
 func (h *AuthHandler) noContent(w http.ResponseWriter) {
 	http.SetCookie(w, authmw.ClearSessionCookie(h.cookieSecure))
 	w.WriteHeader(http.StatusNoContent)

@@ -1,3 +1,4 @@
+// Package service реализует операции над отчётами и скриптами.
 package service
 
 import (

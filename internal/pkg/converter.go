@@ -1,7 +1,9 @@
+// Package pkg содержит общие преобразования данных приложения.
 package pkg
 
 import "sort"
 
+// ConvertSortedRows превращает строки в матрицу с заголовком; без columns столбцы сортируются по имени.
 func ConvertSortedRows(
 	rows []map[string]any,
 	columns []string,

@@ -15,9 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Константы задают значения и ограничения для login ldap.
 const (
+	// sourceLDAP — данные для проверки source ldap.
 	sourceLDAP = "ldap"
-	roleNone   = "none"
+	// roleNone — роль учётной записи без назначенного доступа.
+	roleNone = "none"
 )
 
 // validLDAPLogin применяет лимит AD-логина в Unicode-символах.

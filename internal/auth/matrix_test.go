@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Ожидания захардкожены по матрице ТЗ 4.1 и не читают таблицу из кода.
+// TestAllowed проверяет ожидаемую матрицу прав независимо от таблицы в коде.
 func TestAllowed(t *testing.T) {
 	tests := []struct {
 		role string
@@ -40,6 +40,7 @@ func TestAllowed(t *testing.T) {
 	}
 }
 
+// TestKnown — проверяет сценарий known.
 func TestKnown(t *testing.T) {
 	tests := []struct {
 		perm Perm

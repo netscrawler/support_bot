@@ -1,3 +1,4 @@
+// Package exporter задаёт общий контракт экспорта отчётов.
 package exporter
 
 import (
@@ -12,6 +13,7 @@ import (
 	"support_bot/internal/models"
 )
 
+// Export преобразует данные отчёта в указанный формат и возвращает части для доставки.
 func Export(
 	data map[string][]map[string]any,
 	exp models.Export,
@@ -51,6 +53,7 @@ func Export(
 		return []models.Data{*r}, nil
 
 	case models.ReportFormatPdf:
+		// PDF строится из того же HTML-шаблона, что и самостоятельный HTML-экспорт.
 		rh, err := html.New(data, exp.Template.TemplateText, *exp.FileName).
 			Export()
 		if err != nil {

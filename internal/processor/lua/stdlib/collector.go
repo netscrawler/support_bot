@@ -1,3 +1,4 @@
+// Package stdlib предоставляет Lua-скриптам разрешённые функции.
 package stdlib
 
 import (

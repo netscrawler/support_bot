@@ -7,8 +7,10 @@ import (
 	"support_bot/internal/processor/duck"
 )
 
+// SQLRunner выполняет SQL-этап пайплайна в DuckDB.
 type SQLRunner struct{}
 
+// Run загружает данные в DuckDB и добавляет результат запроса в отдельный лист.
 func (s *SQLRunner) Run(
 	ctx context.Context,
 	step Step,
@@ -32,6 +34,7 @@ func (s *SQLRunner) Run(
 
 	var outKey string
 
+	// Если лист с именем этапа существует, сохраняем SQL-результат под новым именем.
 	_, ok := data[step.ID]
 	if ok {
 		outKey = step.ID + "_duck"

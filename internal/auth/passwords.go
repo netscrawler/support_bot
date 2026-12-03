@@ -24,6 +24,7 @@ type LinkCodeRevoker interface {
 	RevokeAccountCodes(ctx context.Context, accountID uuid.UUID) (int, error)
 }
 
+// Константы задают значения и ограничения для passwords.
 const (
 	// sourceLocal — источник учётки с локальным паролем.
 	sourceLocal = "local"

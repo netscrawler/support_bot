@@ -16,11 +16,16 @@ import (
 
 // LDAPTombstone описывает запрет на повторное создание удалённой AD-учётки.
 type LDAPTombstone struct {
-	ID         uuid.UUID
+	// ID — уникальный идентификатор записи.
+	ID uuid.UUID
+	// ObjectGUID — неизменяемый идентификатор объекта в AD.
 	ObjectGUID uuid.UUID
-	Login      string
-	DeletedAt  time.Time
-	DeletedBy  *uuid.UUID
+	// Login — нормализованный логин учётной записи.
+	Login string
+	// DeletedAt — время удаления учётной записи.
+	DeletedAt time.Time
+	// DeletedBy — идентификатор администратора, удалившего запись; nil означает отсутствие автора.
+	DeletedBy *uuid.UUID
 }
 
 // ListLDAPTombstones возвращает страницу запретов и их общее число.

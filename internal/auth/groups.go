@@ -24,6 +24,7 @@ import (
 // (LK access groups); обработчик отвечает 409 name_taken.
 var ErrGroupNameTaken = errors.New("group name already taken")
 
+// Константы задают значения и ограничения для groups.
 const (
 	// maxGroupNameLen — максимум символов в имени группы.
 	maxGroupNameLen = 128
@@ -38,9 +39,13 @@ const (
 // Group — группа доступа: имя уникально без учёта регистра (name_norm —
 // имя в нижнем регистре), переименование не меняет ID и назначений.
 type Group struct {
-	ID        uuid.UUID
-	Name      string
-	Revision  int64
+	// ID — уникальный идентификатор записи.
+	ID uuid.UUID
+	// Name — отображаемое имя.
+	Name string
+	// Revision — версия записи для проверки конкурентного изменения.
+	Revision int64
+	// CreatedAt — время создания записи.
 	CreatedAt time.Time
 }
 
@@ -48,6 +53,7 @@ type Group struct {
 // чтение, переименование, удаление. Каждое изменение — одна транзакция
 // с аудитом; актор берётся из ctx (audit.WithActor).
 type Groups struct {
+	// pool — доступ к базе данных.
 	pool SessionDB
 }
 
@@ -269,6 +275,7 @@ func toGroup(
 
 // grpDiff — поля группы для audit.Diff.
 type grpDiff struct {
+	// Name — отображаемое имя.
 	Name string `json:"name"`
 }
 

@@ -1,3 +1,4 @@
+// Package httplib_test проверяет разбор страниц HTTP-ответов через публичный API.
 package httplib_test
 
 import (

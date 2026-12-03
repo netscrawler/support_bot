@@ -11,6 +11,7 @@ import (
 	"golang.org/x/net/proxy"
 )
 
+// BuildHTTPClient создаёт HTTP-клиент без прокси или с HTTP, HTTPS либо SOCKS5-прокси.
 func BuildHTTPClient(proxyStr string) (*http.Client, error) {
 	if proxyStr == "" {
 		return &http.Client{}, nil

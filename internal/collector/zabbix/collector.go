@@ -1,3 +1,4 @@
+// Package zabbix получает данные из Zabbix.
 package zabbix
 
 import (

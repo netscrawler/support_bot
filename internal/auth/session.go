@@ -19,16 +19,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Константы задают значения и ограничения для session.
 const (
-	CookieName      = "sbot_session"
-	IdleTimeout     = 8 * time.Hour
+	// CookieName — имя cookie серверной сессии.
+	CookieName = "sbot_session"
+	// IdleTimeout — срок бездействия сессии.
+	IdleTimeout = 8 * time.Hour
+	// AbsoluteTimeout — максимальный срок жизни сессии.
 	AbsoluteTimeout = 7 * 24 * time.Hour
 
-	maxSessions   = 20
-	maxUserAgent  = 512
+	// maxSessions — максимальное число сессий одной учётной записи.
+	maxSessions = 20
+	// maxUserAgent — максимальная длина сохраняемого User-Agent в байтах.
+	maxUserAgent = 512
+	// tokenByteSize — число случайных байтов токена.
 	tokenByteSize = 32
 )
 
+// newToken — генерирует криптографически случайный токен.
 func newToken() (string, error) {
 	b := make([]byte, tokenByteSize)
 	if _, err := rand.Read(b); err != nil {
@@ -53,14 +61,16 @@ type SessionDB interface {
 
 // Sessions создаёт серверные сессии.
 type Sessions struct {
+	// pool — доступ к базе данных.
 	pool SessionDB
-	now  func() time.Time
-
+	// now — источник текущего времени.
+	now func() time.Time
 	// LinkCodes отзывает коды привязки Telegram при смене/сбросе пароля.
 	// Реализация появляется в L3.1; до этого nil и шаг отзыва пропускается.
 	LinkCodes LinkCodeRevoker
 }
 
+// NewSessions — создаёт сервис серверных сессий.
 func NewSessions(pool SessionDB) *Sessions {
 	return &Sessions{pool: pool, now: time.Now}
 }

@@ -13,20 +13,28 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// txBeginner открывает транзакцию для запроса; интерфейс позволяет подменить пул в тесте.
 type txBeginner interface {
 	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
 }
 
+// target связывает пул соединений с таймаутом запросов.
 type target struct {
+	// pool открывает транзакции к выбранной базе.
 	pool    txBeginner
+	// timeout ограничивает выполнение SQL-запроса.
 	timeout time.Duration
 }
 
+// Collector выполняет SQL-запросы в настроенных базах PostgreSQL.
 type Collector struct {
+	// dbs сопоставляет имена источников с подключениями.
 	dbs   map[string]target
+	// pools хранит открытые пулы для закрытия при остановке.
 	pools []*pgxpool.Pool
 }
 
+// New создаёт пулы для настроенных баз и допускает временную недоступность базы.
 func New(
 	ctx context.Context,
 	cfgs map[string]Config,
@@ -65,12 +73,14 @@ func New(
 	return c, nil
 }
 
+// Close закрывает все пулы соединений коллектора.
 func (c *Collector) Close() {
 	for _, p := range c.pools {
 		p.Close()
 	}
 }
 
+// Fetch выполняет SQL в транзакции только для чтения и возвращает строки с нормализованными типами.
 func (c *Collector) Fetch(
 	ctx context.Context,
 	db, sql string,

@@ -1,20 +1,11 @@
+// Package pipeline запускает этапы обработки данных отчёта.
 package pipeline
 
 import "support_bot/internal/models"
 
-// type Pipeline struct {
-//	Name  string `json:"name"`
-//	Steps []Step `json:"steps"`
-//}
-
 type (
+	// Pipeline — настройки последовательности обработки, общие с [models.Pipeline].
 	Pipeline = models.Pipeline
-	Step     = models.Step
+	// Step — один этап обработки, общий с [models.Step].
+	Step = models.Step
 )
-
-// type Step struct {
-//	ID     string         `json:"id,omitempty"`
-//	Type   string         `json:"type"`
-//	Script string         `json:"script,omitempty"`
-//	Params map[string]any `json:"params,omitempty"`
-//}

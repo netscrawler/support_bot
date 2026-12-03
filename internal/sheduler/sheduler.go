@@ -11,21 +11,31 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
+// SheduleLoader загружает включённые расписания отчётов.
 type SheduleLoader interface {
+	// LoadActive возвращает активные расписания для запуска.
 	LoadActive(ctx context.Context) ([]models2.SheduleUnit, error)
 }
 
+// Sheduler запускает отчёты по cron-расписанию и принимает команды управления.
 type Sheduler struct {
-	cron   *cron.Cron
-	log    *slog.Logger
+	// cron управляет заданиями по расписанию.
+	cron *cron.Cron
+	// log записывает события планировщика.
+	log *slog.Logger
+	// loader загружает активные расписания.
 	loader SheduleLoader
 
+	// EventChan передаёт события запуска отчётов обработчику.
 	EventChan chan models2.Event
 
-	api         chan SheduleAPIEvent
+	// api принимает команды запуска и остановки.
+	api chan SheduleAPIEvent
+	// monitorOnce гарантирует один фоновый обработчик команд.
 	monitorOnce sync.Once
 }
 
+// NewSheduler создаёт планировщик с хранилищем расписаний и каналами событий.
 func NewSheduler(
 	shLoader SheduleLoader,
 	log *slog.Logger,
@@ -43,6 +53,7 @@ func NewSheduler(
 	}
 }
 
+// Start перезагружает активные cron-задачи и запускает обработчик команд.
 func (s *Sheduler) Start(ctx context.Context) error {
 	s.cron.Stop()
 
@@ -60,6 +71,7 @@ func (s *Sheduler) Start(ctx context.Context) error {
 		return err
 	}
 
+	// Неверное выражение одного расписания не останавливает остальные задания.
 	for _, u := range units {
 		entry, err := s.cron.AddFunc(u.Crontab, func() {
 			go func() {
@@ -96,12 +108,14 @@ func (s *Sheduler) Start(ctx context.Context) error {
 	return nil
 }
 
+// Stop останавливает cron-задачи и сбрасывает метрику состояния.
 func (s *Sheduler) Stop() {
 	s.log.Info("stoping sheduler")
 	s.cron.Stop()
 	metrics.SchedulerRunning.Set(0)
 }
 
+// startMonitor обрабатывает команды управления до отмены контекста.
 func (s *Sheduler) startMonitor(ctx context.Context) {
 	s.log.DebugContext(ctx, "starting event monitor")
 

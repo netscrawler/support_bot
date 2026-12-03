@@ -9,6 +9,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+// TestHashAndCheck — проверяет сценарий hash and check.
 func TestHashAndCheck(t *testing.T) {
 	pw := "correct horse battery"
 
@@ -32,6 +33,7 @@ func TestHashAndCheck(t *testing.T) {
 	}
 }
 
+// TestCheckForeignParams — проверяет сценарий check foreign params.
 func TestCheckForeignParams(t *testing.T) {
 	enc := base64.RawStdEncoding
 	salt := []byte("0123456789abcdef")
@@ -56,6 +58,7 @@ func TestCheckForeignParams(t *testing.T) {
 	}
 }
 
+// TestCheckBroken — проверяет сценарий check broken.
 func TestCheckBroken(t *testing.T) {
 	for _, h := range []string{
 		"", "garbage", "$argon2id$", "$argon2i$v=19$m=1024,t=1,p=1$AAAA$AAAA",
@@ -69,8 +72,10 @@ func TestCheckBroken(t *testing.T) {
 	}
 }
 
+// TestCheckDummy — проверяет сценарий check dummy.
 func TestCheckDummy(*testing.T) { CheckDummy("whatever") }
 
+// TestValidatePassword — проверяет сценарий validate password.
 func TestValidatePassword(t *testing.T) {
 	cases := []struct {
 		name string

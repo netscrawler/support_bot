@@ -1,3 +1,4 @@
+// Package jira получает данные из Jira.
 package jira
 
 import (
@@ -11,11 +12,15 @@ import (
 	"support_bot/internal/pkg/retry"
 )
 
+// Collector выполняет JQL-запросы к Jira.
 type Collector struct {
+	// cfg содержит адрес Jira, токен и таймаут.
 	cfg    Config
+	// client выполняет HTTP-запросы с повтором временных ошибок.
 	client *http.Client
 }
 
+// New создаёт клиент Jira с заданными настройками.
 func New(cfg Config) *Collector {
 	rt := retry.NewRoundTripper(http.DefaultTransport)
 	client := &http.Client{Transport: rt, Timeout: cfg.Timeout}
@@ -23,6 +28,7 @@ func New(cfg Config) *Collector {
 	return &Collector{cfg: cfg, client: client}
 }
 
+// Fetch возвращает найденные задачи и метаданные поиска по JQL.
 func (c *Collector) Fetch(
 	ctx context.Context,
 	jql string,
@@ -72,6 +78,7 @@ func (c *Collector) Fetch(
 	return rpl.GetMap(), nil
 }
 
+// do авторизует запрос и проверяет успешный HTTP-статус.
 func (c *Collector) do(req *http.Request) (*http.Response, error) {
 	req.Header.Set("Authorization", "Bearer "+c.cfg.AuthToken.Value())
 	req.Header.Set("Accept", "application/json")

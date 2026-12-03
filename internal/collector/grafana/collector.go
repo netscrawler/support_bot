@@ -1,3 +1,4 @@
+// Package grafana получает данные из Grafana.
 package grafana
 
 import (

@@ -13,27 +13,42 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+// Константы задают значения и ограничения для password.
 const (
-	argonMemory  = 64 * 1024 // KiB
-	argonTime    = 3
+	// argonMemory — объём памяти Argon2id в КиБ.
+	argonMemory = 64 * 1024 // KiB
+	// argonTime — число проходов Argon2id.
+	argonTime = 3
+	// argonThreads — число потоков Argon2id.
 	argonThreads = 1
+	// argonSaltLen — длина случайной соли в байтах.
 	argonSaltLen = 16
-	argonKeyLen  = 32
+	// argonKeyLen — длина ключа в байтах.
+	argonKeyLen = 32
 
 	// Верхние границы параметров из хеша: защита от подложенного в БД хеша.
-	maxArgonMemory  = 1 << 21
-	maxArgonTime    = 10
+	maxArgonMemory = 1 << 21
+	// maxArgonTime — верхний предел проходов при проверке чужого хеша.
+	maxArgonTime = 10
+	// maxArgonThreads — верхний предел потоков при проверке чужого хеша.
 	maxArgonThreads = 16
 
+	// minPasswordRunes — минимальная длина пароля в символах.
 	minPasswordRunes = 12
+	// maxPasswordRunes — максимальная длина пароля в символах.
 	maxPasswordRunes = 128
+	// maxPasswordBytes — максимальная длина пароля в байтах.
 	maxPasswordBytes = 512
 )
 
+// Ошибки различают нарушения ограничений пароля.
 var (
+	// ErrPasswordTooShort — ошибка слишком короткого пароля.
 	ErrPasswordTooShort = errors.New("password is too short")
-	ErrPasswordTooLong  = errors.New("password is too long")
-	ErrPasswordInvalid  = errors.New("password is not valid UTF-8")
+	// ErrPasswordTooLong — ошибка слишком длинного пароля.
+	ErrPasswordTooLong = errors.New("password is too long")
+	// ErrPasswordInvalid — ошибка некорректной кодировки пароля.
+	ErrPasswordInvalid = errors.New("password is not valid UTF-8")
 )
 
 // HashPassword возвращает argon2id-хеш пароля в формате PHC.
@@ -127,6 +142,7 @@ func ValidatePassword(pw string) error {
 	return nil
 }
 
+// dummyHash — определяет dummy hash.
 var dummyHash = sync.OnceValue(func() string {
 	h, err := HashPassword(rand.Text())
 	if err != nil {

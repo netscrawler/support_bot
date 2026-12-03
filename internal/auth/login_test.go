@@ -13,20 +13,30 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают тестовые значения и шаблоны запросов для login.
 const (
-	testPW    = "correct horse battery"
+	// testPW — пароль для сценариев входа.
+	testPW = "correct horse battery"
+	// selectSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	selectSQL = "from accounts where login"
-	failSQL   = "update accounts set failed_logins"
-	okSQL     = "update accounts set failed_logins = 0"
-	auditSQL  = "insert into audit_events"
+	// failSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	failSQL = "update accounts set failed_logins"
+	// okSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	okSQL = "update accounts set failed_logins = 0"
+	// auditSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	auditSQL = "insert into audit_events"
 )
 
+// Тестовые значения задают повторяемые входные данные для login.
 var (
 	testHash string
-	testNow  = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	testIP   = netip.MustParseAddr("10.0.0.1")
+	// testNow — фиксированное время тестов.
+	testNow = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	// testIP — IP-адрес попытки входа.
+	testIP = netip.MustParseAddr("10.0.0.1")
 )
 
+// TestMain — подготавливает общий парольный хеш перед запуском тестов.
 func TestMain(m *testing.M) {
 	var err error
 
@@ -37,14 +47,21 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// acct — данные для проверки acct.
 type acct struct {
-	id       uuid.UUID
-	failed   int32
-	locked   pgtype.Timestamptz
+	// id — идентификатор тестовой учётной записи.
+	id uuid.UUID
+	// failed — число неудачных попыток входа.
+	failed int32
+	// locked — время окончания блокировки входа.
+	locked pgtype.Timestamptz
+	// disabled — признак отключения учётной записи.
 	disabled bool
-	source   string
+	// source — источник тестовой учётной записи.
+	source string
 }
 
+// newLogin — создаёт new login для тестов.
 func newLogin(t *testing.T) (*Login, pgxmock.PgxPoolIface) {
 	t.Helper()
 
@@ -62,6 +79,7 @@ func newLogin(t *testing.T) (*Login, pgxmock.PgxPoolIface) {
 	return l, pool
 }
 
+// expectSelect — задаёт ожидаемый select для тестового запроса.
 func (a acct) expectSelect(pool pgxmock.PgxPoolIface, login string) {
 	hash := testHash
 	pool.ExpectQuery(selectSQL).WithArgs(login).WillReturnRows(
@@ -85,6 +103,7 @@ func (a acct) expectSelect(pool pgxmock.PgxPoolIface, login string) {
 	)
 }
 
+// expectAudit — задаёт ожидаемый audit для тестового запроса.
 func expectAudit(
 	pool pgxmock.PgxPoolIface,
 	id uuid.UUID,
@@ -97,12 +116,15 @@ func expectAudit(
 	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
 }
 
+// reason — данные для проверки reason.
 func reason(r string) []byte { return []byte(`{"reason":"` + r + `"}`) }
 
+// ts — данные для проверки ts.
 func ts(d time.Duration) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: testNow.Add(d), Valid: true}
 }
 
+// TestCheck_Denied — проверяет сценарий check denied.
 func TestCheck_Denied(t *testing.T) {
 	id := uuid.New()
 	cases := []struct {
@@ -225,6 +247,7 @@ func TestCheck_Denied(t *testing.T) {
 	}
 }
 
+// TestCheck_Success — проверяет сценарий check success.
 func TestCheck_Success(t *testing.T) {
 	l, pool := newLogin(t)
 	id := uuid.New()
@@ -254,6 +277,7 @@ func TestCheck_Success(t *testing.T) {
 	}
 }
 
+// TestCheck_AuditErrorRollsBack — проверяет сценарий check audit error rolls back.
 func TestCheck_AuditErrorRollsBack(t *testing.T) {
 	l, pool := newLogin(t)
 	id := uuid.New()
@@ -279,6 +303,7 @@ func TestCheck_AuditErrorRollsBack(t *testing.T) {
 	}
 }
 
+// TestValidLogin — проверяет сценарий valid login.
 func TestValidLogin(t *testing.T) {
 	for s, want := range map[string]bool{
 		"ab": false, "abc": true, "a.b_c-1": true, "Abc": false,

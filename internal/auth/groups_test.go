@@ -18,23 +18,37 @@ import (
 // Шаблоны SQL групп не пересекаются: порядок вызовов внутри транзакции
 // проверяется упорядоченными ожиданиями pgxmock.
 const (
-	insGrpSQL    = "insert into access_groups"
+	// insGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	insGrpSQL = "insert into access_groups"
+	// grpByNameSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	grpByNameSQL = "where name_norm"
-	getGrpSQL    = "from access_groups where id"
-	updGrpSQL    = "update access_groups"
-	delGrpSQL    = "delete from access_groups"
-	listGrpSQL   = "order by name_norm"
-	grpAccsSQL   = "select account_id from account_groups"
-	bumpAccsSQL  = "update accounts set revision"
+	// getGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	getGrpSQL = "from access_groups where id"
+	// updGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	updGrpSQL = "update access_groups"
+	// delGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delGrpSQL = "delete from access_groups"
+	// listGrpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	listGrpSQL = "order by name_norm"
+	// grpAccsSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	grpAccsSQL = "select account_id from account_groups"
+	// bumpAccsSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	bumpAccsSQL = "update accounts set revision"
 )
 
+// Тестовые значения задают повторяемые входные данные для groups.
 var (
-	grpID   = uuid.MustParse("00000000-0000-0000-0000-00000000f101")
-	grpID2  = uuid.MustParse("00000000-0000-0000-0000-00000000f102")
+	// grpID — фиксированный идентификатор тестовой записи.
+	grpID = uuid.MustParse("00000000-0000-0000-0000-00000000f101")
+	// grpID2 — фиксированный идентификатор тестовой записи.
+	grpID2 = uuid.MustParse("00000000-0000-0000-0000-00000000f102")
+	// grpAcc1 — фиксированный идентификатор тестовой записи.
 	grpAcc1 = uuid.MustParse("00000000-0000-0000-0000-00000000b101")
+	// grpAcc2 — фиксированный идентификатор тестовой записи.
 	grpAcc2 = uuid.MustParse("00000000-0000-0000-0000-00000000b102")
 )
 
+// newGroups — создаёт new groups для тестов.
 func newGroups(t *testing.T) (*Groups, pgxmock.PgxPoolIface) {
 	t.Helper()
 
@@ -61,6 +75,7 @@ func grpRow(id uuid.UUID, name string, rev int64) *pgxmock.Rows {
 // bumpArgs запоминает аргументы BumpAccountsRevision.
 type bumpArgs struct{ ids []pgtype.UUID }
 
+// Match — данные для проверки match.
 func (c *bumpArgs) Match(v any) bool {
 	ids, ok := v.([]pgtype.UUID)
 	if !ok {
@@ -86,6 +101,7 @@ func expectGrpAudit(
 	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
 }
 
+// TestGroupsCreate_NormalizesName — проверяет сценарий groups create normalizes name.
 func TestGroupsCreate_NormalizesName(t *testing.T) {
 	g, pool := newGroups(t)
 
@@ -116,6 +132,7 @@ func TestGroupsCreate_NormalizesName(t *testing.T) {
 	}
 }
 
+// TestGroupsCreate_NameTaken — проверяет сценарий groups create name taken.
 func TestGroupsCreate_NameTaken(t *testing.T) {
 	g, pool := newGroups(t)
 
@@ -133,6 +150,7 @@ func TestGroupsCreate_NameTaken(t *testing.T) {
 	}
 }
 
+// TestGroupsCreate_InvalidName — проверяет сценарий groups create invalid name.
 func TestGroupsCreate_InvalidName(t *testing.T) {
 	g, _ := newGroups(t) // до БД дело не доходит
 
@@ -147,6 +165,7 @@ func TestGroupsCreate_InvalidName(t *testing.T) {
 	}
 }
 
+// TestGroupsList — проверяет сценарий groups list.
 func TestGroupsList(t *testing.T) {
 	g, pool := newGroups(t)
 
@@ -172,6 +191,7 @@ func TestGroupsList(t *testing.T) {
 	}
 }
 
+// TestGroupsGet_NotFound — проверяет сценарий groups get not found.
 func TestGroupsGet_NotFound(t *testing.T) {
 	g, pool := newGroups(t)
 
@@ -185,6 +205,7 @@ func TestGroupsGet_NotFound(t *testing.T) {
 	}
 }
 
+// TestGroupsRename — проверяет сценарий groups rename.
 func TestGroupsRename(t *testing.T) {
 	t.Run("success bumps revision", func(t *testing.T) {
 		g, pool := newGroups(t)
@@ -337,6 +358,7 @@ func TestGroupsRename(t *testing.T) {
 	})
 }
 
+// TestGroupsDelete — проверяет сценарий groups delete.
 func TestGroupsDelete(t *testing.T) {
 	t.Run("bumps member accounts and audits count", func(t *testing.T) {
 		g, pool := newGroups(t)

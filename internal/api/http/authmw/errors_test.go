@@ -7,6 +7,7 @@ import (
 	"support_bot/internal/pkg/httplib"
 )
 
+// TestFixedErrors проверяет сценарий fixed errors.
 func TestFixedErrors(t *testing.T) {
 	tests := []struct {
 		name    string

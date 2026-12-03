@@ -13,16 +13,25 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают тестовые значения и шаблоны запросов для session.
 const (
-	lockSQL    = "from accounts where id"
-	delTokSQL  = "delete from sessions where token_hash"
-	delExpSQL  = "delete from sessions\\s+where account_id"
-	countSQL   = "select count"
-	delOldSQL  = "delete from sessions\\s+where id"
-	insertSQL  = "insert into sessions"
+	// lockSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	lockSQL = "from accounts where id"
+	// delTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delTokSQL = "delete from sessions where token_hash"
+	// delExpSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delExpSQL = "delete from sessions\\s+where account_id"
+	// countSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	countSQL = "select count"
+	// delOldSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delOldSQL = "delete from sessions\\s+where id"
+	// insertSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	insertSQL = "insert into sessions"
+	// sessionAcc — фиксированный идентификатор тестовой записи.
 	sessionAcc = "ivanov"
 )
 
+// newSessions — создаёт new sessions для тестов.
 func newSessions(t *testing.T) (*Sessions, pgxmock.PgxPoolIface) {
 	t.Helper()
 
@@ -40,6 +49,7 @@ func newSessions(t *testing.T) (*Sessions, pgxmock.PgxPoolIface) {
 	return s, pool
 }
 
+// pgID — данные для проверки pg id.
 func pgID(
 	id uuid.UUID,
 ) pgtype.UUID {
@@ -53,6 +63,7 @@ func expectPrelude(pool pgxmock.PgxPoolIface, id uuid.UUID) {
 		WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(pgID(id)))
 }
 
+// expectCount — задаёт ожидаемый count для тестового запроса.
 func expectCount(pool pgxmock.PgxPoolIface, id uuid.UUID, count int64) {
 	pool.ExpectExec(delExpSQL).WithArgs(
 		pgID(id), ts(-IdleTimeout), ts(-AbsoluteTimeout),
@@ -64,12 +75,14 @@ func expectCount(pool pgxmock.PgxPoolIface, id uuid.UUID, count int64) {
 // capture запоминает аргументы INSERT sessions.
 type capture struct{ args []any }
 
+// Match — данные для проверки match.
 func (c *capture) Match(v any) bool {
 	c.args = append(c.args, v)
 
 	return true
 }
 
+// expectInsert — задаёт ожидаемый insert для тестового запроса.
 func expectInsert(
 	pool pgxmock.PgxPoolIface,
 	id uuid.UUID,
@@ -80,6 +93,7 @@ func expectInsert(
 	).WillReturnResult(pgxmock.NewResult("INSERT", 1))
 }
 
+// TestCreate — проверяет сценарий create.
 func TestCreate(t *testing.T) {
 	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
@@ -120,6 +134,7 @@ func TestCreate(t *testing.T) {
 	}
 }
 
+// TestCreate_PresentedCookie — проверяет сценарий create presented cookie.
 func TestCreate_PresentedCookie(t *testing.T) {
 	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
@@ -143,6 +158,7 @@ func TestCreate_PresentedCookie(t *testing.T) {
 	}
 }
 
+// TestCreate_EvictsOldest — проверяет сценарий create evicts oldest.
 func TestCreate_EvictsOldest(t *testing.T) {
 	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}
@@ -174,6 +190,7 @@ func TestCreate_EvictsOldest(t *testing.T) {
 	}
 }
 
+// TestCreate_UserAgentTruncated — проверяет сценарий create user agent truncated.
 func TestCreate_UserAgentTruncated(t *testing.T) {
 	s, pool := newSessions(t)
 	acc := Account{ID: uuid.New(), Login: sessionAcc}

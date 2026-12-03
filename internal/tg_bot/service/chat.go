@@ -1,3 +1,4 @@
+// Package service реализует операции Telegram-бота над пользователями и чатами.
 package service
 
 import (

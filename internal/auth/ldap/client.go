@@ -1,3 +1,4 @@
+// Package ldap подключается к LDAP для поиска и проверки пользователей.
 package ldap
 
 import (
@@ -21,32 +22,48 @@ import (
 	"github.com/google/uuid"
 )
 
+// Константы задают значения и ограничения для client.
 const (
-	objectGUIDAttribute     = "objectGUID"
+	// objectGUIDAttribute — имя LDAP-атрибута с GUID объекта.
+	objectGUIDAttribute = "objectGUID"
+	// primaryGroupIDAttribute — имя LDAP-атрибута основной группы.
 	primaryGroupIDAttribute = "primaryGroupID"
-	objectSIDAttribute      = "objectSid"
+	// objectSIDAttribute — имя LDAP-атрибута с SID объекта.
+	objectSIDAttribute = "objectSid"
 )
 
+// Ошибки различают отказ в доступе, сбой сервера и некорректный ответ каталога.
 var (
+	// ErrInvalidCredentials — ошибка неверного логина или пароля.
 	ErrInvalidCredentials = errors.New("invalid ldap credentials")
-	ErrUnavailable        = errors.New("ldap unavailable")
-	ErrDirectory          = errors.New("ldap directory error")
+	// ErrUnavailable — ошибка недоступного LDAP-сервера.
+	ErrUnavailable = errors.New("ldap unavailable")
+	// ErrDirectory — ошибка ответа LDAP-каталога.
+	ErrDirectory = errors.New("ldap directory error")
 )
 
 // Group хранит устойчивый идентификатор и DN группы AD.
 type Group struct {
+	// GUID — неизменяемый идентификатор объекта AD.
 	GUID uuid.UUID `json:"guid"`
-	DN   string    `json:"dn"`
+	// DN — полное LDAP-имя объекта.
+	DN string `json:"dn"`
 }
 
 // User содержит подтверждённую AD-личность и полный набор её групп.
 type User struct {
-	GUID        uuid.UUID
-	Login       string
+	// GUID — неизменяемый идентификатор объекта AD.
+	GUID uuid.UUID
+	// Login — нормализованный логин учётной записи.
+	Login string
+	// DisplayName — отображаемое имя пользователя.
 	DisplayName string
-	Email       string
-	DN          string
-	Groups      []Group
+	// Email — адрес электронной почты.
+	Email string
+	// DN — полное LDAP-имя объекта.
+	DN string
+	// Groups — группы доступа пользователя.
+	Groups []Group
 }
 
 // Directory отделяет вход и чтение AD от проверки учётки в БД.
@@ -68,9 +85,12 @@ type connection interface {
 
 // Client использует один общий таймаут на перебор всех настроенных серверов.
 type Client struct {
-	cfg   lk.LDAPConfig
+	// cfg — настройки LDAP-клиента.
+	cfg lk.LDAPConfig
+	// roots — доверенные корневые сертификаты.
 	roots *x509.CertPool
-	dial  func(server string, timeout time.Duration) (connection, error)
+	// dial — функция открытия LDAP-соединения.
+	dial func(server string, timeout time.Duration) (connection, error)
 }
 
 // New проверяет конфиг и готовит доверенные CA до первого входа.
@@ -548,9 +568,12 @@ func (c *Client) nestedGroups(
 
 // sidValues сохраняет SID и RID основной группы из записи пользователя.
 type sidValues struct {
-	bytes      []byte
+	// bytes — байты SID, полученные из LDAP.
+	bytes []byte
+	// primaryRID — идентификатор основной группы в SID.
 	primaryRID string
-	err        error
+	// err — ошибка тестового отзыва.
+	err error
 }
 
 // userSID читает SID и RID отдельным запросом к исходной записи.

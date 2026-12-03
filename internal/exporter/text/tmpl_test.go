@@ -1,3 +1,4 @@
+// Package text_test проверяет текстовый экспорт через публичный API.
 package text_test
 
 // import (

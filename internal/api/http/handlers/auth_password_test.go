@@ -19,21 +19,34 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// newPW задаёт тестовое значение для new pw.
 	newPW       = "BrandNewPassword-1!"
+	// byIDQ задаёт фрагмент SQL-запроса для проверки by idq.
 	byIDQ       = "select id, login"
+	// chgQ задаёт фрагмент SQL-запроса для проверки chg q.
 	chgQ        = "must_change_password = false"
+	// resetQ задаёт фрагмент SQL-запроса для проверки reset q.
 	resetQ      = "must_change_password = true, failed_logins = 0"
+	// delAccSessQ задаёт фрагмент SQL-запроса для проверки del acc sess q.
 	delAccSessQ = "delete from sessions where account_id"
+	// revokeAllQ задаёт фрагмент SQL-запроса для проверки revoke all q.
 	revokeAllQ  = "update api_tokens set revoked_at"
+	// changeURL задаёт путь запроса для теста change url.
 	changeURL   = "/api/v1/auth/password"
 )
 
+// resetURL задаёт путь административного сброса пароля в тестах.
 var resetURL = "/api/v1/lk/users/" + otherID.String() + "/reset-password"
 
 // pwCap запоминает аргументы запроса смены/сброса пароля.
-type pwCap struct{ args []any }
+type pwCap struct {
+	// args аргументы вызова SQL, сохранённые для проверки.
+	args []any
+}
 
+// Match проверяет аргумент SQL-вызова в тесте.
 func (c *pwCap) Match(v any) bool {
 	c.args = append(c.args, v)
 
@@ -134,6 +147,7 @@ func accountByID(
 	)
 }
 
+// TestChangePassword_Success проверяет сценарий change password success.
 func TestChangePassword_Success(t *testing.T) {
 	var newHash pwCap
 
@@ -182,6 +196,7 @@ func TestChangePassword_Success(t *testing.T) {
 	}
 }
 
+// TestChangePassword_WrongCurrent проверяет сценарий change password wrong current.
 func TestChangePassword_WrongCurrent(t *testing.T) {
 	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -203,6 +218,7 @@ func TestChangePassword_WrongCurrent(t *testing.T) {
 	}
 }
 
+// TestChangePassword_ShortNew проверяет сценарий change password short new.
 func TestChangePassword_ShortNew(t *testing.T) {
 	rec := callPw(t, func(pgxmock.PgxPoolIface) {}, changeURL,
 		`{"current_password":"`+testPW+`","new_password":"short-pass"}`)
@@ -285,6 +301,7 @@ func TestChangePassword_BearerForbidden(t *testing.T) {
 	}
 }
 
+// TestResetPassword_Self проверяет сценарий reset password self.
 func TestResetPassword_Self(t *testing.T) {
 	rec := callPw(
 		t,
@@ -343,6 +360,7 @@ func TestResetPassword_Locked(t *testing.T) {
 	}
 }
 
+// TestResetPassword_NotFound проверяет сценарий reset password not found.
 func TestResetPassword_NotFound(t *testing.T) {
 	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -359,6 +377,7 @@ func TestResetPassword_NotFound(t *testing.T) {
 	}
 }
 
+// TestResetPassword_NonLocal проверяет сценарий reset password non local.
 func TestResetPassword_NonLocal(t *testing.T) {
 	rec := callPw(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()

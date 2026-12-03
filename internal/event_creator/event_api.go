@@ -1,3 +1,4 @@
+// Package eventcreator создаёт события для запуска и удаления отчётов.
 package eventcreator
 
 import (

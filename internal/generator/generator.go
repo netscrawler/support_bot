@@ -1,3 +1,4 @@
+// Package generator создаёт содержимое отчётов из собранных данных.
 package generator
 
 import (

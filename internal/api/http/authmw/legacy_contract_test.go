@@ -20,26 +20,35 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// getSessionSQL задаёт фрагмент SQL-запроса для проверки get session sql.
 	getSessionSQL   = "from sessions s join accounts a"
+	// touchSessionSQL задаёт фрагмент SQL-запроса для проверки touch session sql.
 	touchSessionSQL = "update sessions"
+	// getTokenSQL задаёт фрагмент SQL-запроса для проверки get token sql.
 	getTokenSQL     = "from api_tokens t join accounts a"
+	// touchTokenSQL задаёт фрагмент SQL-запроса для проверки touch token sql.
 	touchTokenSQL   = "update api_tokens"
+	// rawToken задаёт тестовое значение для raw token.
 	rawToken        = "lk_secret"
 )
 
+// sessionColumns перечисляет колонки тестовой записи сессии.
 var sessionColumns = []string{
 	"id", "account_id", "csrf_token", "created_at", "last_request_at", "login",
 	"display_name", "email", "source", "role", "permissions", "disabled",
 	"must_change_password",
 }
 
+// tokenColumns перечисляет колонки тестовой записи API-токена.
 var tokenColumns = []string{
 	"id", "account_id", "expires_at", "last_used_at", "revoked_at", "login",
 	"display_name", "email", "source", "role", "permissions", "disabled",
 	"must_change_password",
 }
 
+// newTransportSessions создаёт тестовую зависимость для transport sessions.
 func newTransportSessions(t *testing.T) (*auth.Sessions, pgxmock.PgxPoolIface) {
 	t.Helper()
 
@@ -53,6 +62,7 @@ func newTransportSessions(t *testing.T) (*auth.Sessions, pgxmock.PgxPoolIface) {
 	return auth.NewSessions(pool), pool
 }
 
+// expectSession настраивает ожидания SQL-запроса для session.
 func expectSession(
 	pool pgxmock.PgxPoolIface,
 	id uuid.UUID,
@@ -72,6 +82,7 @@ func expectSession(
 		)
 }
 
+// expectToken настраивает ожидания SQL-запроса для token.
 func expectToken(
 	pool pgxmock.PgxPoolIface,
 	id uuid.UUID,
@@ -91,14 +102,17 @@ func expectToken(
 		)
 }
 
+// pgUUID выполняет операцию pg uuid.
 func pgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }
 
+// pgTime выполняет операцию pg time.
 func pgTime(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }
 
+// sessionRequest выполняет операцию session request.
 func sessionRequest(
 	t *testing.T,
 	pool pgxmock.PgxPoolIface,
@@ -136,6 +150,7 @@ func sessionRequest(
 	return w.Code, principal, actor
 }
 
+// tokenRequest выполняет операцию token request.
 func tokenRequest(
 	t *testing.T,
 	pool pgxmock.PgxPoolIface,
@@ -174,6 +189,7 @@ func tokenRequest(
 	return w, principal, actor
 }
 
+// TestAuthenticateSessionContract проверяет сценарий authenticate session contract.
 func TestAuthenticateSessionContract(t *testing.T) {
 	t.Run("no cookie", func(t *testing.T) {
 		s, pool := newTransportSessions(t)
@@ -275,6 +291,7 @@ func TestAuthenticateSessionContract(t *testing.T) {
 	}
 }
 
+// TestAuthenticateSessionTouchesStaleSession проверяет сценарий authenticate session touches stale session.
 func TestAuthenticateSessionTouchesStaleSession(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -312,6 +329,7 @@ func TestAuthenticateSessionTouchesStaleSession(t *testing.T) {
 	}
 }
 
+// TestAuthenticateBearerContract проверяет сценарий authenticate bearer contract.
 func TestAuthenticateBearerContract(t *testing.T) {
 	t.Run("accepted and sets context", func(t *testing.T) {
 		s, pool := newTransportSessions(t)
@@ -429,6 +447,7 @@ func TestAuthenticateBearerContract(t *testing.T) {
 	})
 }
 
+// TestBearerSkipsCSRF проверяет сценарий bearer skips csrf.
 func TestBearerSkipsCSRF(t *testing.T) {
 	s, pool := newTransportSessions(t)
 	now := time.Now()
@@ -467,6 +486,7 @@ func TestBearerSkipsCSRF(t *testing.T) {
 	}
 }
 
+// TestClientIPContract проверяет сценарий client ipcontract.
 func TestClientIPContract(t *testing.T) {
 	trusted, err := auth.ParseTrusted([]string{"10.0.0.0/8"})
 	if err != nil {
@@ -516,6 +536,7 @@ func TestClientIPContract(t *testing.T) {
 	}
 }
 
+// TestCSRFContract проверяет сценарий csrfcontract.
 func TestCSRFContract(t *testing.T) {
 	const origin = "https://lk.example.com"
 
@@ -595,6 +616,7 @@ func TestCSRFContract(t *testing.T) {
 	})
 }
 
+// TestCheckOriginContract проверяет сценарий check origin contract.
 func TestCheckOriginContract(t *testing.T) {
 	h := CheckOrigin(
 		"https://lk.example.com/",
@@ -618,6 +640,7 @@ func TestCheckOriginContract(t *testing.T) {
 	}
 }
 
+// TestSessionAndPasswordChangeGatesContract проверяет сценарий session and password change gates contract.
 func TestSessionAndPasswordChangeGatesContract(t *testing.T) {
 	next := http.HandlerFunc(
 		func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) },
@@ -687,6 +710,7 @@ func TestSessionAndPasswordChangeGatesContract(t *testing.T) {
 	}
 }
 
+// TestRateLimitHTTPContract проверяет сценарий rate limit httpcontract.
 func TestRateLimitHTTPContract(t *testing.T) {
 	h := Middleware(
 		auth.NewRateLimiter(1, time.Minute),

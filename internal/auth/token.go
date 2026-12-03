@@ -17,11 +17,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Константы задают значения и ограничения для token.
 const (
+	// tokenPrefix — префикс API-токена для его распознавания.
 	tokenPrefix = "lk_"
 	// Префикс значения, который виден в списке: "lk_" + 8 символов.
 	tokenShownLen = len(tokenPrefix) + 8
-	maxAPITokens  = 20
+	// maxAPITokens — максимальное число API-токенов учётной записи.
+	maxAPITokens = 20
 )
 
 // ErrCredentialLimit — у учётки уже maxAPITokens действующих токенов.
@@ -29,10 +32,18 @@ var ErrCredentialLimit = errors.New("api token limit reached")
 
 // CreatedToken — выпущенный токен; Token известен только в этом ответе.
 type CreatedToken struct {
-	ID                  uuid.UUID
-	Name, Prefix, Token string
-	CreatedAt           time.Time
-	ExpiresAt           time.Time
+	// ID — уникальный идентификатор записи.
+	ID uuid.UUID
+	// Name — отображаемое имя.
+	Name string
+	// Prefix — открытая часть токена для отображения.
+	Prefix string
+	// Token — секретная часть токена, показываемая только при создании.
+	Token string
+	// CreatedAt — время создания записи.
+	CreatedAt time.Time
+	// ExpiresAt — время истечения срока действия.
+	ExpiresAt time.Time
 }
 
 // CreateToken выпускает токен в одной транзакции под блокировкой учётки.

@@ -84,6 +84,7 @@ var routeRoles = map[string]map[string]bool{
 	"DELETE /api/v1/lk/groups/{group_id}": {auth.RoleAdmin: true},
 }
 
+// matrixRoles перечисляет роли для проверки матрицы доступа.
 var matrixRoles = []string{
 	auth.RoleAdmin, auth.RoleEditor, auth.RoleViewer,
 }

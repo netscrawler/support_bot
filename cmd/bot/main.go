@@ -1,3 +1,4 @@
+// Package main запускает основное приложение и его команды.
 package main
 
 import (

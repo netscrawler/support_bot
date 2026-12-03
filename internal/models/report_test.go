@@ -8,6 +8,7 @@ import (
 	"support_bot/internal/models"
 )
 
+// TestReportJSON проверяет JSON-представление настроек отчёта.
 func TestReportJSON(t *testing.T) {
 	rep := models.Report{
 		Name:  "TEST",
@@ -89,6 +90,7 @@ func TestReportJSON(t *testing.T) {
 	t.Log(string(jR))
 }
 
+// TestReportJSON_IgnoreEvaluateNotSerialized проверяет отсутствие настройки пробного запуска в JSON.
 func TestReportJSON_IgnoreEvaluateNotSerialized(t *testing.T) {
 	b, err := json.Marshal(models.Report{Name: "r", IgnoreEvaluate: true})
 	if err != nil {
@@ -100,6 +102,7 @@ func TestReportJSON_IgnoreEvaluateNotSerialized(t *testing.T) {
 	}
 }
 
+// TestReportJSON_Dedup проверяет JSON-представление настройки дедупликации.
 func TestReportJSON_Dedup(t *testing.T) {
 	var rep models.Report
 
@@ -129,6 +132,7 @@ func TestReportJSON_Dedup(t *testing.T) {
 	}
 }
 
+// TestReport_UsesPeriod проверяет обнаружение параметров календарного периода.
 func TestReport_UsesPeriod(t *testing.T) {
 	with := models.Report{
 		Queries: []models.Card{{RawParams: []byte(`{"d":"period_from"}`)}},

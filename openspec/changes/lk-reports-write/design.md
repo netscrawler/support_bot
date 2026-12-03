@@ -1,0 +1,20 @@
+# Design
+
+## Context
+
+- Хранение DSL v2 и `dsl.Validate` — S2.1–S2.2; формат ошибок `httplib.ValidationError` — L4.2; `If-Match` — L1.2; граф зависимостей — L5.1; применение расписаний — L5.3; `params.RequiresRequest` — S3.1.
+- Предпосылки: архивированы ЛК-1…ЛК-5 и SYS-1…SYS-4. Перед apply сверить с кодом (`/opsx:update`).
+
+## Decisions
+
+### D1. Реестр имён
+`report_names(name_norm text primary key, created_at)`; вставка в той же транзакции, что создание отчёта; конфликт → 409. Строки не удаляются никогда (окончательное удаление отчёта, L6.3, их не трогает). `name_norm` — `cases.Fold()` из `golang.org/x/text` (simple case-fold); для ASCII-имён это нижний регистр. Тот же реестр для скриптов — L8.1.
+
+### D2. Версии с первого сохранения
+`report_versions(report_id, version, dsl jsonb, author_*, created_at, comment)`, PK `(report_id, version)`; создание пишет версию 1, правка — `max+1` в той же транзакции. API версий, diff и откат — L6.2.
+
+### D3. Порядок проверок мутации
+Синтаксис и лимиты → аутентификация → право → `If-Match` → бизнес-проверка → транзакция (LK-API-13). Бизнес-проверка: `dsl.Validate` (без БД) → в транзакции с `FOR SHARE` на упомянутые сущности, скрипты, подключения и секреты — проверки существования и совместимости. `FOR SHARE` блокирует удаление зависимости до конца транзакции (LK-LIFE-11).
+
+### D4. Связи и расписание
+Сохранение пересчитывает связи по ID (`report_recipients`, `report_crons`) и увеличивает `scheduler_state.desired_revision` (L5.3).

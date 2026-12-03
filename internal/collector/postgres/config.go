@@ -9,10 +9,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Config задаёт подключение и ограничения SQL-запросов к PostgreSQL.
 type Config struct {
+	// DSN содержит строку подключения к PostgreSQL.
 	DSN              secret.String `comment:"DSN подключения к Postgres"                                                    json:"DSN"              yaml:"dsn"`
+	// ReadOnly включает режим только чтения; nil означает значение по умолчанию true.
 	ReadOnly         *bool         `comment:"Только чтение (по умолчанию true)"                                             json:"ReadOnly"         yaml:"read_only"`
+	// StatementTimeout ограничивает длительность SQL-запроса.
 	StatementTimeout time.Duration `comment:"Таймаут запроса (по умолчанию 30s)"                                            json:"StatementTimeout" yaml:"statement_timeout"`
+	// MaxConns ограничивает число соединений в пуле.
 	MaxConns         int32         `comment:"Максимум соединений в пуле (по умолчанию 4)"                                   json:"MaxConns"         yaml:"max_conns"`
 }
 
@@ -35,6 +40,7 @@ func (c Config) withDefaults() Config {
 	return c
 }
 
+// poolConfig создаёт настройки пула с ограничением прав и числа соединений.
 func poolConfig(cfg Config) (*pgxpool.Config, error) {
 	cfg = cfg.withDefaults()
 

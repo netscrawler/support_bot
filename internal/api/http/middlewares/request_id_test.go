@@ -13,6 +13,7 @@ import (
 	"support_bot/internal/pkg/httplib"
 )
 
+// TestMW_RequestID проверяет сценарий mw request id.
 func TestMW_RequestID(t *testing.T) {
 	long := strings.Repeat("a", 129)
 	tests := []struct {
@@ -67,6 +68,7 @@ func TestMW_RequestID(t *testing.T) {
 	}
 }
 
+// TestMW_LogRequest_SkipsBodyOnAuthPaths проверяет сценарий mw log request skips body on auth paths.
 func TestMW_LogRequest_SkipsBodyOnAuthPaths(t *testing.T) {
 	var logBuf bytes.Buffer
 
@@ -104,6 +106,7 @@ func TestMW_LogRequest_SkipsBodyOnAuthPaths(t *testing.T) {
 	}
 }
 
+// TestMW_RecoverMiddleware_WritesJSONInternal проверяет сценарий mw recover middleware writes jsoninternal.
 func TestMW_RecoverMiddleware_WritesJSONInternal(t *testing.T) {
 	mw := NewMiddleware(slog.New(slog.DiscardHandler), 1024)
 
@@ -136,6 +139,7 @@ func TestMW_RecoverMiddleware_WritesJSONInternal(t *testing.T) {
 	}
 }
 
+// TestMW_NoStore проверяет сценарий mw no store.
 func TestMW_NoStore(t *testing.T) {
 	mw := NewMiddleware(slog.New(slog.DiscardHandler), 1024)
 	rec := httptest.NewRecorder()

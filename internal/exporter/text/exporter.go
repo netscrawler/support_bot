@@ -11,12 +11,17 @@ import (
 	"github.com/Masterminds/sprig/v3"
 )
 
+// Exporter формирует текстовое сообщение из данных и шаблона.
 type Exporter struct {
-	data     any
+	// data — значения, доступные текстовому шаблону.
+	data any
+	// template — текст шаблона сообщения.
 	template string
-	eType    string
+	// eType — вид текстового сообщения для доставки.
+	eType string
 }
 
+// New создаёт экспортёр текстового сообщения с данными и шаблоном.
 func New(data any, tmpl, eType string) *Exporter {
 	return &Exporter{
 		data:     data,
@@ -25,6 +30,7 @@ func New(data any, tmpl, eType string) *Exporter {
 	}
 }
 
+// Export выполняет текстовый шаблон и возвращает сообщение для доставки.
 func (e *Exporter) Export() (*models.Data, error) {
 	allFuncs := sprig.TxtFuncMap()
 	maps.Copy(allFuncs, text.FuncMap)

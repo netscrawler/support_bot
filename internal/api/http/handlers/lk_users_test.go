@@ -21,18 +21,31 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// lockAccQ задаёт фрагмент SQL-запроса для проверки lock acc q.
 	lockAccQ    = "select id from accounts where id"
+	// getAccUpdQ задаёт фрагмент SQL-запроса для проверки get acc upd q.
 	getAccUpdQ  = "role, source, permissions, password_hash"
+	// getAccViewQ задаёт фрагмент SQL-запроса для проверки get acc view q.
 	getAccViewQ = "last_login_at, created_at, revision"
+	// revQ задаёт фрагмент SQL-запроса для проверки rev q.
 	revQ        = "select revision from accounts"
+	// accGrpsQ задаёт фрагмент SQL-запроса для проверки acc grps q.
 	accGrpsQ    = "join access_groups g on g.id"
+	// getGrpQ задаёт фрагмент SQL-запроса для проверки get grp q.
 	getGrpQ     = "from access_groups where id"
+	// insAccQ задаёт фрагмент SQL-запроса для проверки ins acc q.
 	insAccQ     = "insert into accounts"
+	// insAccGrpQ задаёт фрагмент SQL-запроса для проверки ins acc grp q.
 	insAccGrpQ  = "insert into account_groups"
+	// updAccQ задаёт фрагмент SQL-запроса для проверки upd acc q.
 	updAccQ     = "set display_name"
+	// delAccQ задаёт фрагмент SQL-запроса для проверки del acc q.
 	delAccQ     = "delete from accounts where id"
+	// unlockAccQ задаёт фрагмент SQL-запроса для проверки unlock acc q.
 	unlockAccQ  = "set failed_logins = 0, locked_until = null"
+	// delSessAllQ задаёт фрагмент SQL-запроса для проверки del sess all q.
 	delSessAllQ = "delete from sessions where account_id"
 )
 
@@ -183,6 +196,7 @@ func errCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return b.Error
 }
 
+// TestUsersUpdate_LdapImmutable проверяет сценарий users update ldap immutable.
 func TestUsersUpdate_LdapImmutable(t *testing.T) {
 	rec := callUsers(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -208,6 +222,7 @@ func TestUsersUpdate_LdapImmutable(t *testing.T) {
 	}
 }
 
+// TestUsersCreate_ViewerPermissions проверяет сценарий users create viewer permissions.
 func TestUsersCreate_ViewerPermissions(t *testing.T) {
 	rec := callUsers(
 		t, func(pgxmock.PgxPoolIface) {},
@@ -231,6 +246,7 @@ func TestUsersCreate_ViewerPermissions(t *testing.T) {
 	}
 }
 
+// TestUsersCreate_InvalidRoleMessage проверяет сценарий users create invalid role message.
 func TestUsersCreate_InvalidRoleMessage(t *testing.T) {
 	rec := callUsers(
 		t, func(pgxmock.PgxPoolIface) {},
@@ -253,6 +269,7 @@ func TestUsersCreate_InvalidRoleMessage(t *testing.T) {
 	}
 }
 
+// TestUsersCreate_LoginTaken проверяет сценарий users create login taken.
 func TestUsersCreate_LoginTaken(t *testing.T) {
 	rec := callUsers(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -273,6 +290,7 @@ func TestUsersCreate_LoginTaken(t *testing.T) {
 	}
 }
 
+// TestUsersCreate_UnknownGroup проверяет сценарий users create unknown group.
 func TestUsersCreate_UnknownGroup(t *testing.T) {
 	rec := callUsers(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -297,6 +315,7 @@ func TestUsersCreate_UnknownGroup(t *testing.T) {
 	}
 }
 
+// TestUsersDelete_LoginInAudit проверяет сценарий users delete login in audit.
 func TestUsersDelete_LoginInAudit(t *testing.T) {
 	var ev [10]tokArgs
 
@@ -342,6 +361,7 @@ func TestUsersDelete_LoginInAudit(t *testing.T) {
 	}
 }
 
+// TestUsersUpdate_IfMatch проверяет сценарий users update if match.
 func TestUsersUpdate_IfMatch(t *testing.T) {
 	// Без If-Match — 428, до транзакции дело не доходит.
 	rec := callUsers(
@@ -384,6 +404,7 @@ func TestUsersUpdate_IfMatch(t *testing.T) {
 	}
 }
 
+// TestUsersList_Filters проверяет сценарий users list filters.
 func TestUsersList_Filters(t *testing.T) {
 	tests := []struct {
 		name, query, kind string
@@ -453,8 +474,12 @@ func TestUsersList_QReachesSQL(t *testing.T) {
 }
 
 // argMatch адаптирует предикат в pgxmock.Argument.
-type argMatch struct{ f func(any) bool }
+type argMatch struct {
+	// f функция проверки аргумента.
+	f func(any) bool
+}
 
+// Match проверяет аргумент SQL-вызова в тесте.
 func (m argMatch) Match(v any) bool { return m.f(v) }
 
 // strPtrIs — аргумент *string равен want.
@@ -482,6 +507,7 @@ func nilArg() pgxmock.Argument {
 	}}
 }
 
+// TestUsersUnlock проверяет сценарий users unlock.
 func TestUsersUnlock(t *testing.T) {
 	rec := callUsers(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -536,6 +562,7 @@ func TestUsersEvictSessions(t *testing.T) {
 	}
 }
 
+// TestUsersTokens_ForeignAccount проверяет сценарий users tokens foreign account.
 func TestUsersTokens_ForeignAccount(t *testing.T) {
 	tokID := uuid.MustParse("00000000-0000-0000-0000-00000000f201")
 

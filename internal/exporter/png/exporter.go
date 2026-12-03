@@ -1,3 +1,4 @@
+// Package png экспортирует данные отчётов в PNG.
 package png
 
 import (
@@ -18,12 +19,17 @@ import (
 	"golang.org/x/image/font"
 )
 
+// Exporter рисует каждый лист данных как отдельное PNG-изображение.
 type Exporter struct {
-	data  map[string][]map[string]any
+	// data — именованные листы данных.
+	data map[string][]map[string]any
+	// order — порядок столбцов каждого листа.
 	order map[string][]string
-	name  string
+	// name — основа имён выходных изображений.
+	name string
 }
 
+// New создаёт экспортёр PNG для данных с заданным порядком столбцов.
 func New(
 	data map[string][]map[string]any,
 	name string,
@@ -36,6 +42,7 @@ func New(
 	}
 }
 
+// Export формирует изображение таблицы для каждого листа данных.
 func (e *Exporter) Export() ([]models.Data, error) {
 	var err error
 
@@ -72,11 +79,15 @@ func (e *Exporter) Export() ([]models.Data, error) {
 	return id, nil
 }
 
+// Цвета определяют фон заголовка и чередующихся строк таблицы.
 const (
+	// headerHEX — цвет фона заголовка таблицы.
 	headerHEX = "#808080"
-	rowHEX    = "#d5d5d5"
+	// rowHEX — цвет фона строк таблицы.
+	rowHEX = "#d5d5d5"
 )
 
+// createImageFromMatrix рисует матрицу данных и необязательный заголовок в PNG.
 func createImageFromMatrix(data [][]any, title *string) (*bytes.Buffer, error) {
 	faceNormal, err := pkg.GetFontFaceNormal(18)
 	if err != nil {
@@ -120,6 +131,7 @@ func createImageFromMatrix(data [][]any, title *string) (*bytes.Buffer, error) {
 // fontSize — размер шрифта
 // padding — внутренний отступ внутри ячеек (с каждой стороны)
 // borderWidth — ширина рамок таблицы.
+// generateTableImageFromMatrix вычисляет размеры ячеек и рисует таблицу с переносом текста.
 func generateTableImageFromMatrix(
 	records [][]any,
 	face font.Face,
@@ -300,6 +312,7 @@ func generateTableImageFromMatrix(
 	return dc.Image()
 }
 
+// addTitleAboveImage добавляет заголовок над готовым изображением таблицы.
 func addTitleAboveImage(
 	img image.Image,
 	title string,
@@ -337,6 +350,7 @@ func addTitleAboveImage(
 }
 
 // wrapText разбивает текст на строки, чтобы каждая строка умещалась в maxWidth.
+// wrapText переносит текст по словам так, чтобы строки помещались в заданную ширину.
 func wrapText(dc *gg.Context, text string, maxWidth float64) []string {
 	words := strings.Fields(text)
 	if len(words) == 0 {
@@ -374,6 +388,7 @@ func wrapText(dc *gg.Context, text string, maxWidth float64) []string {
 	return lines
 }
 
+// splitMeta отделяет служебную запись _meta от строк листа.
 func splitMeta(records []map[string]any) (
 	meta map[string]any,
 	data []map[string]any,

@@ -10,14 +10,18 @@ import (
 	"support_bot/internal/processor/lua"
 )
 
+// LuaRunner выполняет этап пайплайна через Lua-скрипт.
 type LuaRunner struct {
+	// mng создаёт изолированные Lua-плагины для этапов.
 	mng *lua.Manager
 }
 
+// NewLuaRunner создаёт исполнитель Lua-этапов с указанным менеджером плагинов.
 func NewLuaRunner(mng *lua.Manager) *LuaRunner {
 	return &LuaRunner{mng: mng}
 }
 
+// Run выполняет встроенный или сохранённый Lua-скрипт и учитывает время и ошибки.
 func (l *LuaRunner) Run(
 	ctx context.Context,
 	step Step,
@@ -30,6 +34,7 @@ func (l *LuaRunner) Run(
 
 	start := time.Now()
 
+	// Текст скрипта имеет приоритет над именем сохранённого скрипта.
 	switch {
 	case step.Script != "":
 		script = "inline"

@@ -18,9 +18,12 @@ import (
 
 // fakeConn подменяет LDAP-операции, сохраняя проверяемый порядок bind.
 type fakeConn struct {
+	// search — подмена обычного LDAP-поиска.
 	search func(*golap.SearchRequest) (*golap.SearchResult, error)
+	// paging — подмена постраничного LDAP-поиска.
 	paging func(*golap.SearchRequest) (*golap.SearchResult, error)
-	binds  []string
+	// binds — порядок выполненных операций bind.
+	binds []string
 }
 
 // Bind записывает DN каждого bind для проверки порядка входа.

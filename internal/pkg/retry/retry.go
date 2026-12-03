@@ -1,3 +1,4 @@
+// Package retry повторяет операции после временных ошибок.
 package retry
 
 import (

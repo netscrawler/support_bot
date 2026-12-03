@@ -1,3 +1,4 @@
+// Package stdlib_test проверяет функции Lua-песочницы через публичный API.
 package stdlib_test
 
 import (

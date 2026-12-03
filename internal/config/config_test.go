@@ -1,3 +1,4 @@
+// Package config_test проверяет загрузку конфигурации через публичный API.
 package config_test
 
 import (

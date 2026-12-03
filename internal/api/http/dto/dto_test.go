@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// TestMePreservesEmptyGroupsAndTokenCSRFNull проверяет сценарий me preserves empty groups and token csrfnull.
 func TestMePreservesEmptyGroupsAndTokenCSRFNull(t *testing.T) {
 	got, err := json.Marshal(Me(auth.Principal{Method: audit.MethodToken}))
 	if err != nil {
@@ -26,6 +27,7 @@ func TestMePreservesEmptyGroupsAndTokenCSRFNull(t *testing.T) {
 	}
 }
 
+// TestTokenFromPreservesNullAndUTCLayout проверяет сценарий token from preserves null and utclayout.
 func TestTokenFromPreservesNullAndUTCLayout(t *testing.T) {
 	at := time.Date(2024, 2, 3, 4, 5, 6, 7, time.FixedZone("+03", 3*3600))
 
@@ -46,6 +48,7 @@ func TestTokenFromPreservesNullAndUTCLayout(t *testing.T) {
 	}
 }
 
+// TestCreatedTokenEmbedsTokenFields проверяет сценарий created token embeds token fields.
 func TestCreatedTokenEmbedsTokenFields(t *testing.T) {
 	got, err := json.Marshal(NewCreatedToken(auth.CreatedToken{
 		ID:   uuid.MustParse("00000000-0000-0000-0000-000000000001"),
@@ -62,6 +65,7 @@ func TestCreatedTokenEmbedsTokenFields(t *testing.T) {
 	}
 }
 
+// TestUserPreservesEmptyGroupArrayAndOptionalLogin проверяет сценарий user preserves empty group array and optional login.
 func TestUserPreservesEmptyGroupArrayAndOptionalLogin(t *testing.T) {
 	got, err := json.Marshal(UserFrom(auth.AdminAccount{}))
 	if err != nil {
@@ -74,6 +78,7 @@ func TestUserPreservesEmptyGroupArrayAndOptionalLogin(t *testing.T) {
 	}
 }
 
+// uuidToPG преобразует UUID в значение PostgreSQL для теста.
 func uuidToPG(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }

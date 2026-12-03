@@ -16,25 +16,38 @@ import (
 	"support_bot/internal/pkg/httplib"
 )
 
+// Server объединяет HTTP-сервер, маршруты и конфигурацию.
 type Server struct {
+	// srv HTTP-сервер, обслуживающий запросы.
 	srv    *http.Server
+	// router маршрутизатор HTTP-запросов.
 	router *httplib.Router
+	// perms маршрутизатор с проверкой разрешений.
 	perms  *authmw.PermRouter
 
+	// cfg конфигурация HTTP-сервера.
 	cfg *Config
+	// log журнал событий обработчика.
 	log *slog.Logger
 }
 
 // LKDeps — зависимости маршрутов личного кабинета.
 type LKDeps struct {
+	// Auth обработчик входа и сессионных операций.
 	Auth     *handlers.AuthHandler
+	// Users обработчик управления учётными записями.
 	Users    *handlers.UsersHandler
+	// Groups группы доступа пользователя.
 	Groups   *handlers.GroupsHandler
+	// Sessions сервис серверных сессий.
 	Sessions *auth.Sessions
+	// Limiter ограничитель частоты запросов.
 	Limiter  *auth.RateLimiter
+	// Trusted доверенные сети обратных прокси.
 	Trusted  []netip.Prefix
 }
 
+// New создаёт HTTP-сервер с маршрутами отчётов и личного кабинета.
 func New(
 	cfg *Config,
 	lkCfg *lk.Config,
@@ -238,6 +251,7 @@ func New(
 	}
 }
 
+// Addr возвращает адрес прослушивания HTTP-сервера.
 func (s *Server) Addr() string {
 	return s.srv.Addr
 }
@@ -254,6 +268,7 @@ func (s *Server) PermRoutes() []authmw.PermRoute {
 	return s.perms.Routes()
 }
 
+// Run запускает HTTP-сервер и возвращает ошибку его работы.
 func (s *Server) Run() error {
 	if err := s.srv.ListenAndServe(); err != nil &&
 		!errors.Is(err, http.ErrServerClosed) {
@@ -263,6 +278,7 @@ func (s *Server) Run() error {
 	return nil
 }
 
+// Start запускает HTTP-сервер в отдельной горутине.
 func (s *Server) Start() {
 	go func() {
 		if err := s.Run(); err != nil {
@@ -271,6 +287,7 @@ func (s *Server) Start() {
 	}()
 }
 
+// Shutdown корректно останавливает HTTP-сервер с заданным контекстом.
 func (s *Server) Shutdown(ctx context.Context) error {
 	return s.srv.Shutdown(ctx)
 }

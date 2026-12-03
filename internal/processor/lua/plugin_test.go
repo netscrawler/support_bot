@@ -1,3 +1,4 @@
+// Package lua_test проверяет Lua-плагины через публичный API.
 package lua_test
 
 import (

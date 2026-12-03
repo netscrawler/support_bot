@@ -1,3 +1,4 @@
+// Package httpcoll получает данные по HTTP.
 package httpcoll
 
 import (

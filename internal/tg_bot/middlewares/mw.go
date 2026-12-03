@@ -1,3 +1,4 @@
+// Package middlewares проверяет и дополняет обновления Telegram-бота.
 package middlewares
 
 import (

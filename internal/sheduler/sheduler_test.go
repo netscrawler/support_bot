@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// TestStopResetsRunningGauge проверяет сброс метрики после остановки.
 func TestStopResetsRunningGauge(t *testing.T) {
 	metrics.SchedulerRunning.Set(1)
 
@@ -22,14 +23,17 @@ func TestStopResetsRunningGauge(t *testing.T) {
 	assert.InDelta(t, 0, testutil.ToFloat64(metrics.SchedulerRunning), 0)
 }
 
+// emptyScheduleLoader возвращает пустой список активных расписаний для теста.
 type emptyScheduleLoader struct{}
 
+// LoadActive возвращает пустой список расписаний без ошибки.
 func (emptyScheduleLoader) LoadActive(
 	context.Context,
 ) ([]models.SheduleUnit, error) {
 	return nil, nil
 }
 
+// TestRepeatedStartDoesNotLeakMonitors проверяет, что повторный запуск не множит обработчики команд.
 func TestRepeatedStartDoesNotLeakMonitors(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

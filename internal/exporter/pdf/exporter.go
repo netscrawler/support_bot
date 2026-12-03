@@ -1,3 +1,4 @@
+// Package pdf экспортирует данные отчётов в PDF.
 package pdf
 
 import (
@@ -8,11 +9,15 @@ import (
 	"github.com/SebastiaanKlippert/go-wkhtmltopdf"
 )
 
+// Exporter собирает PDF-документ из HTML-страниц.
 type Exporter struct {
+	// data — HTML-страницы входного документа.
 	data []models.Data
+	// name — основа имени PDF-файла.
 	name string
 }
 
+// New создаёт экспортёр PDF для заданных HTML-страниц.
 func New(name string, data ...models.Data) *Exporter {
 	return &Exporter{
 		data: data,
@@ -20,6 +25,7 @@ func New(name string, data ...models.Data) *Exporter {
 	}
 }
 
+// Export преобразует HTML-страницы в один PDF-файл.
 func (e *Exporter) Export() (*models.Data, error) {
 	pdfg, err := wkhtmltopdf.NewPDFGenerator()
 	if err != nil {

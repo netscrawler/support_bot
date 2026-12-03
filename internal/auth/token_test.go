@@ -16,18 +16,24 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают тестовые значения и шаблоны запросов для token.
 const (
-	getTokSQL   = "from api_tokens t join accounts a"
+	// getTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	getTokSQL = "from api_tokens t join accounts a"
+	// touchTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	touchTokSQL = "update api_tokens"
-	rawToken    = "lk_secret"
+	// rawToken — секретный токен тестового запроса.
+	rawToken = "lk_secret"
 )
 
+// tokCols — определяет tok cols.
 var tokCols = []string{
 	"id", "account_id", "expires_at", "last_used_at", "revoked_at", "login",
 	"display_name", "email", "source", "role", "permissions", "disabled",
 	"must_change_password",
 }
 
+// expectTokenRow — задаёт ожидаемый token row для тестового запроса.
 func expectTokenRow(
 	pool pgxmock.PgxPoolIface,
 	id uuid.UUID,
@@ -44,6 +50,7 @@ func expectTokenRow(
 	)
 }
 
+// TestLookupToken_Touch — проверяет сценарий lookup token touch.
 func TestLookupToken_Touch(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -89,19 +96,26 @@ func TestLookupToken_Touch(t *testing.T) {
 	}
 }
 
+// Константы задают тестовые значения и шаблоны запросов для token.
 const (
-	countTokSQL  = "select count\\(\\*\\) from api_tokens"
+	// countTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	countTokSQL = "select count\\(\\*\\) from api_tokens"
+	// insertTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	insertTokSQL = "insert into api_tokens"
+	// getOwnTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	getOwnTokSQL = "select id, revoked_at from api_tokens"
+	// revokeTokSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	revokeTokSQL = "update api_tokens set revoked_at"
 )
 
+// tokenCtx — данные для проверки token ctx.
 func tokenCtx(acc uuid.UUID) context.Context {
 	return audit.WithActor(context.Background(), audit.Actor{
 		ID: acc, Login: sessionAcc, IP: testIP, Method: audit.MethodSession,
 	})
 }
 
+// TestCreateToken — проверяет сценарий create token.
 func TestCreateToken(t *testing.T) {
 	s, pool := newSessions(t)
 	acc := uuid.New()
@@ -155,6 +169,7 @@ func TestCreateToken(t *testing.T) {
 	}
 }
 
+// TestCreateToken_Limit — проверяет сценарий create token limit.
 func TestCreateToken_Limit(t *testing.T) {
 	s, pool := newSessions(t)
 	acc := uuid.New()
@@ -175,6 +190,7 @@ func TestCreateToken_Limit(t *testing.T) {
 	}
 }
 
+// TestRevokeToken — проверяет сценарий revoke token.
 func TestRevokeToken(t *testing.T) {
 	acc, id := uuid.New(), uuid.New()
 	cols := []string{"id", "revoked_at"}

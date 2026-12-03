@@ -1,5 +1,6 @@
 package models
 
+// ReportExample содержит пример конфигурации отчёта с источниками, адресатами и экспортом.
 var ReportExample = Report{
 	Name:          "Example Report",
 	Title:         "Example Report Title",

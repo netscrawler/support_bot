@@ -1,3 +1,4 @@
+// Package processor_test проверяет обработку данных через публичный API.
 package processor_test
 
 import (

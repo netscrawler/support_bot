@@ -19,14 +19,21 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// countTokQ задаёт фрагмент SQL-запроса для проверки count tok q.
 	countTokQ  = "select count\\(\\*\\) from api_tokens"
+	// insertTokQ задаёт фрагмент SQL-запроса для проверки insert tok q.
 	insertTokQ = "insert into api_tokens"
+	// listTokQ задаёт фрагмент SQL-запроса для проверки list tok q.
 	listTokQ   = "from api_tokens where account_id"
+	// getTokQ задаёт фрагмент SQL-запроса для проверки get tok q.
 	getTokQ    = "select id, revoked_at from api_tokens"
+	// revokeTokQ задаёт фрагмент SQL-запроса для проверки revoke tok q.
 	revokeTokQ = "update api_tokens set revoked_at"
 )
 
+// accID задаёт ID учётной записи для тестов токенов.
 var accID = uuid.MustParse("00000000-0000-0000-0000-00000000acc1")
 
 // callTok вызывает обработчики токенов под Authenticate+CSRF, как в сервере.
@@ -83,6 +90,7 @@ func callTok(
 	return rec
 }
 
+// expectLockCount настраивает ожидания SQL-запроса для lock count.
 func expectLockCount(p pgxmock.PgxPoolIface, n int64) {
 	p.ExpectBegin()
 	p.ExpectQuery("from accounts where id").WithArgs(pg(accID)).
@@ -92,14 +100,19 @@ func expectLockCount(p pgxmock.PgxPoolIface, n int64) {
 }
 
 // tokArgs запоминает аргументы INSERT api_tokens.
-type tokArgs struct{ args []any }
+type tokArgs struct {
+	// args аргументы вызова SQL, сохранённые для проверки.
+	args []any
+}
 
+// Match проверяет аргумент SQL-вызова в тесте.
 func (c *tokArgs) Match(v any) bool {
 	c.args = append(c.args, v)
 
 	return true
 }
 
+// TestCreateToken проверяет сценарий create token.
 func TestCreateToken(t *testing.T) {
 	var a [7]tokArgs
 
@@ -144,6 +157,7 @@ func TestCreateToken(t *testing.T) {
 	}
 }
 
+// TestCreateToken_DefaultTTL проверяет сценарий create token default ttl.
 func TestCreateToken_DefaultTTL(t *testing.T) {
 	var created, expires tokArgs
 
@@ -169,6 +183,7 @@ func TestCreateToken_DefaultTTL(t *testing.T) {
 	}
 }
 
+// TestCreateToken_Validation проверяет сценарий create token validation.
 func TestCreateToken_Validation(t *testing.T) {
 	tests := []struct{ name, body, field string }{
 		{"ttl 366", `{"name":"ci","ttl_days":366}`, "ttl_days"},
@@ -194,6 +209,7 @@ func TestCreateToken_Validation(t *testing.T) {
 	}
 }
 
+// TestCreateToken_Limit проверяет сценарий create token limit.
 func TestCreateToken_Limit(t *testing.T) {
 	rec := callTok(t, func(p pgxmock.PgxPoolIface) {
 		expectLockCount(p, 20)
@@ -205,6 +221,7 @@ func TestCreateToken_Limit(t *testing.T) {
 	}
 }
 
+// TestListTokens проверяет сценарий list tokens.
 func TestListTokens(t *testing.T) {
 	id := uuid.New()
 	now := time.Now()
@@ -230,6 +247,7 @@ func TestListTokens(t *testing.T) {
 	}
 }
 
+// TestRevokeToken проверяет сценарий revoke token.
 func TestRevokeToken(t *testing.T) {
 	id := uuid.New()
 	cols := []string{"id", "revoked_at"}

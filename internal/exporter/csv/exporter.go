@@ -10,12 +10,17 @@ import (
 	"support_bot/internal/pkg"
 )
 
+// Exporter создаёт отдельный CSV-файл для каждого листа данных.
 type Exporter struct {
-	buf   map[string][]map[string]any
+	// buf — именованные листы данных.
+	buf map[string][]map[string]any
+	// order — порядок столбцов каждого листа.
 	order map[string][]string
-	name  string
+	// name — основа имён выходных файлов.
+	name string
 }
 
+// New создаёт экспортёр CSV для данных с заданным порядком столбцов.
 func New(
 	data map[string][]map[string]any,
 	name string,
@@ -28,6 +33,7 @@ func New(
 	}
 }
 
+// Export формирует CSV-файл для каждого листа данных.
 func (e *Exporter) Export() ([]models.Data, error) {
 	var fd []models.Data
 
@@ -62,6 +68,7 @@ func (e *Exporter) Export() ([]models.Data, error) {
 	return fd, nil
 }
 
+// writeCsv кодирует матрицу строк в CSV; пустая матрица даёт nil-буфер.
 func writeCsv(data [][]any) (*bytes.Buffer, error) {
 	if len(data) == 0 {
 		return nil, nil //nolint:nilnil // nil buffer means no data

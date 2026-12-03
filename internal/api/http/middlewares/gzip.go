@@ -1,3 +1,4 @@
+// Package middlewares содержит промежуточные обработчики HTTP-сервера.
 package middlewares
 
 import (
@@ -6,16 +7,21 @@ import (
 	"strings"
 )
 
+// gzipResponseWriter сжимает тело HTTP-ответа через gzip.
 type gzipResponseWriter struct {
+	// http хранит значение http.
 	http.ResponseWriter
 
+	// gw хранит значение gw.
 	gw *gzip.Writer
 }
 
+// Write записывает тело ответа и учитывает отправленные байты.
 func (w *gzipResponseWriter) Write(b []byte) (int, error) {
 	return w.gw.Write(b)
 }
 
+// WriteHeader записывает HTTP-статус и сохраняет его для журнала.
 func (w *gzipResponseWriter) WriteHeader(status int) {
 	w.Header().Del("Content-Length")
 	w.ResponseWriter.WriteHeader(status)

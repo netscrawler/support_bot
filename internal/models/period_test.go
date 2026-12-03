@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestPeriodName_Range проверяет границы календарных интервалов.
 func TestPeriodName_Range(t *testing.T) {
 	t.Parallel()
 
@@ -23,9 +24,13 @@ func TestPeriodName_Range(t *testing.T) {
 	leap := time.Date(2028, 3, 1, 12, 0, 0, 0, loc)
 
 	tests := []struct {
-		name     string
-		p        models.PeriodName
-		now      time.Time
+		// name — проверяемый сценарий.
+		name string
+		// p — вычисляемый период.
+		p models.PeriodName
+		// now — время, относительно которого вычисляется период.
+		now time.Time
+		// from и to — ожидаемые начало и конец полуинтервала.
 		from, to time.Time
 	}{
 		{"today", models.PeriodToday, mar, at(2026, 3, 10), at(2026, 3, 11)},
@@ -70,6 +75,7 @@ func TestPeriodName_Range(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestParsePeriod проверяет разбор имён периодов и значения по умолчанию.
 func TestParsePeriod(t *testing.T) {
 	t.Parallel()
 
@@ -85,6 +91,7 @@ func TestParsePeriod(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestPeriodCodes проверяет прямое и обратное преобразование коротких кодов.
 func TestPeriodCodes(t *testing.T) {
 	t.Parallel()
 

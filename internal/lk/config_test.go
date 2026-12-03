@@ -1,3 +1,4 @@
+// Package lk_test проверяет конфигурацию личного кабинета через публичный API.
 package lk_test
 
 import (

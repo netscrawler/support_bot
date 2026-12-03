@@ -18,28 +18,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Константы задают значения и ограничения для login.
 const (
+	// maxFailedLogins — число ошибок входа до временной блокировки.
 	maxFailedLogins = 5
-	lockDuration    = 15 * time.Minute
+	// lockDuration — срок временной блокировки входа.
+	lockDuration = 15 * time.Minute
 
-	minLoginLen  = 3
-	maxLoginLen  = 64
+	// minLoginLen — минимальная длина логина.
+	minLoginLen = 3
+	// maxLoginLen — максимальная длина логина.
+	maxLoginLen = 64
+	// reasonNoRole — причина отказа при отсутствии назначенной роли.
 	reasonNoRole = "no_role"
 )
 
 // ErrInvalidCredentials одинакова для всех причин отказа: наружу причина не раскрывается.
 var (
+	// ErrInvalidCredentials — ошибка неверного логина или пароля.
 	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrNoRole             = errors.New("no ldap role")
-	ErrLDAPUnavailable    = errors.New("ldap unavailable")
+	// ErrNoRole — ошибка отсутствия назначенной роли.
+	ErrNoRole = errors.New("no ldap role")
+	// ErrLDAPUnavailable — ошибка недоступного LDAP-каталога.
+	ErrLDAPUnavailable = errors.New("ldap unavailable")
 )
 
 // Account — результат успешного входа.
 type Account struct {
-	ID                                      uuid.UUID
-	Login, DisplayName, Email, Source, Role string
-	Permissions                             []string
-	MustChangePassword                      bool
+	// ID — уникальный идентификатор записи.
+	ID uuid.UUID
+	// Login — нормализованный логин учётной записи.
+	Login string
+	// DisplayName — отображаемое имя пользователя.
+	DisplayName string
+	// Email — адрес электронной почты.
+	Email string
+	// Source — источник учётной записи.
+	Source string
+	// Role — роль пользователя.
+	Role string
+	// Permissions — дополнительные полномочия учётной записи.
+	Permissions []string
+	// MustChangePassword — признак обязательной смены пароля.
+	MustChangePassword bool
 }
 
 // NormalizeLogin приводит введённый логин к виду, в котором он хранится.
@@ -65,6 +86,7 @@ func ValidLogin(s string) bool {
 
 // Login проверяет локальные учётные данные со счётчиком неудач и блокировкой.
 type Login struct {
+	// pool — доступ к базе данных.
 	pool interface {
 		Begin(context.Context) (pgx.Tx, error)
 	}
@@ -72,6 +94,7 @@ type Login struct {
 	directory ldap.Directory
 }
 
+// NewLogin — создаёт сервис проверки учётных данных.
 func NewLogin(pool interface {
 	Begin(context.Context) (pgx.Tx, error)
 },

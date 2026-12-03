@@ -12,26 +12,38 @@ import (
 	"time"
 )
 
+// Report содержит настройки сбора, обработки, экспорта и доставки отчёта.
 type Report struct {
-	Name  string `json:"name"`
+	// Name — системное имя отчёта.
+	Name string `json:"name"`
+	// Title — название отчёта для пользователя.
 	Title string `json:"title"`
 
-	Queries      []Card      `json:"queries"`
-	Recipients   []Recipient `json:"recipients"`
-	Exports      []Export    `json:"exports"`
-	Pipeline     *Pipeline   `json:"pipeline,omitempty"`
-	Evaluation   string      `json:"evaluation"`
-	Active       bool        `json:"active"`
-	AccessFromLK bool        `json:"access_from_lk"`
-	// Не слать повтор по cron с теми же данными; изменчивое время класть в лист _meta.
-	Dedup         bool       `json:"dedup,omitempty"`
+	// Queries — источники данных отчёта.
+	Queries []Card `json:"queries"`
+	// Recipients — адресаты доставки.
+	Recipients []Recipient `json:"recipients"`
+	// Exports — форматы вывода.
+	Exports []Export `json:"exports"`
+	// Pipeline — этапы обработки данных, если они заданы.
+	Pipeline *Pipeline `json:"pipeline,omitempty"`
+	// Evaluation — условие отправки отчёта.
+	Evaluation string `json:"evaluation"`
+	// Active — разрешён ли запуск отчёта.
+	Active bool `json:"active"`
+	// AccessFromLK — доступен ли отчёт из личного кабинета.
+	AccessFromLK bool `json:"access_from_lk"`
+	// Dedup — пропускать ли повторную отправку неизменившихся данных по расписанию.
+	Dedup bool `json:"dedup,omitempty"`
+	// DefaultPeriod — период выгрузки по умолчанию.
 	DefaultPeriod PeriodName `json:"default_period,omitempty"`
-	Crons         []Cron     `json:"crons,omitempty"`
+	// Crons — расписания запуска.
+	Crons []Cron `json:"crons,omitempty"`
 
-	// Пробный запуск админа: экспорт идёт даже при ложном evaluate; в БД/JSON не хранится.
+	// IgnoreEvaluate — игнорировать условие отправки при пробном запуске администратора; значение не сохраняется.
 	IgnoreEvaluate bool `json:"-"`
 
-	// Период выгрузки на этот запуск; пусто — DefaultPeriod.
+	// Period — период выгрузки текущего запуска; пустое значение использует [Report.DefaultPeriod].
 	Period PeriodName `json:"-"`
 }
 
@@ -46,35 +58,55 @@ func (r Report) UsesPeriod() bool {
 	return false
 }
 
+// Pipeline задаёт именованную последовательность обработки данных.
 type Pipeline struct {
-	Name  string `json:"name"`
+	// Name — имя пайплайна.
+	Name string `json:"name"`
+	// Steps — последовательные этапы обработки.
 	Steps []Step `json:"steps"`
 }
 
+// Step задаёт один этап обработки данных.
 type Step struct {
-	ID         string         `json:"id,omitempty"`
-	Type       string         `json:"type"`
-	Script     string         `json:"script,omitempty"`
-	ScriptName string         `json:"script_name,omitempty"`
-	Params     map[string]any `json:"params,omitempty"`
+	// ID — идентификатор этапа.
+	ID string `json:"id,omitempty"`
+	// Type — тип операции обработки.
+	Type string `json:"type"`
+	// Script — текст исполняемого скрипта.
+	Script string `json:"script,omitempty"`
+	// ScriptName — имя сохранённого скрипта.
+	ScriptName string `json:"script_name,omitempty"`
+	// Params — параметры операции.
+	Params map[string]any `json:"params,omitempty"`
 }
 
+// ReportInfo содержит сводку настроек отчёта для отображения.
 type ReportInfo struct {
-	ID    string
-	Name  string
+	// ID — идентификатор отчёта.
+	ID string
+	// Name — системное имя отчёта.
+	Name string
+	// Title — название отчёта.
 	Title string
 
-	Queries    []string
+	// Queries — имена источников данных.
+	Queries []string
+	// Recipients — имена адресатов.
 	Recipients []string
-	Exports    []string
+	// Exports — названия форматов вывода.
+	Exports []string
 
+	// Evaluation — условие отправки.
 	Evaluation string
 
+	// LinkedCron — связанные расписания.
 	LinkedCron []string
 
+	// NextCron — время следующего запуска по расписанию.
 	NextCron string
 }
 
+// String форматирует сводку отчёта, экранируя HTML в строковых значениях.
 func (r ReportInfo) String() string {
 	funcMap := template.FuncMap{
 		"html": func(v any) string {
@@ -98,39 +130,61 @@ func (r ReportInfo) String() string {
 	return buf.String()
 }
 
+// Типы источников задают поддерживаемые системы сбора данных.
 const (
-	CollectTypeMetabase      = "mb"
-	CollectTypeAppMetrica    = "appmetrica"
-	CollectTypeJIRA          = "jira"
-	CollectTypePostgres      = "pg"
-	CollectTypePrometheus    = "prom"
+	// CollectTypeMetabase — карточка Metabase.
+	CollectTypeMetabase = "mb"
+	// CollectTypeAppMetrica — отчёт AppMetrica.
+	CollectTypeAppMetrica = "appmetrica"
+	// CollectTypeJIRA — запрос Jira.
+	CollectTypeJIRA = "jira"
+	// CollectTypePostgres — запрос PostgreSQL.
+	CollectTypePostgres = "pg"
+	// CollectTypePrometheus — запрос Prometheus.
+	CollectTypePrometheus = "prom"
+	// CollectTypeGrafanaAlerts — оповещения Grafana.
 	CollectTypeGrafanaAlerts = "grafana_alerts"
-	CollectTypeZabbix        = "zabbix"
-	CollectTypeHTTP          = "http"
+	// CollectTypeZabbix — данные Zabbix.
+	CollectTypeZabbix = "zabbix"
+	// CollectTypeHTTP — HTTP-источник.
+	CollectTypeHTTP = "http"
 )
 
+// Card описывает запрос к источнику данных отчёта.
 type Card struct {
-	CardUUID  string            `json:"card_uuid"`
-	Title     string            `json:"title"`
-	RawParams json.RawMessage   `json:"-"`
-	Params    map[string]string `json:"params"`
-	Type      string            `json:"type"`
-	Query     string            `json:"query"`
-	Options   json.RawMessage   `json:"options,omitempty"`
-	Secret    string            `json:"secret,omitempty"`
+	// CardUUID — идентификатор карточки Metabase.
+	CardUUID string `json:"card_uuid"`
+	// Title — название запроса.
+	Title string `json:"title"`
+	// RawParams — исходные JSON-параметры запроса.
+	RawParams json.RawMessage `json:"-"`
+	// Params — вычисленные параметры запроса.
+	Params map[string]string `json:"params"`
+	// Type — тип источника данных.
+	Type string `json:"type"`
+	// Query — текст запроса.
+	Query string `json:"query"`
+	// Options — дополнительные настройки источника.
+	Options json.RawMessage `json:"options,omitempty"`
+	// Secret — имя секрета для подключения.
+	Secret string `json:"secret,omitempty"`
 }
 
+// ToString возвращает пустое представление карточки.
 func (c *Card) ToString(_ string) string {
 	return ""
 }
 
+// GetFullURL возвращает публичный URL карточки Metabase.
 func (c *Card) GetFullURL(baseURL string) string {
 	bURL := strings.TrimRight(baseURL, "/")
 
 	return fmt.Sprintf("%s/public/question/%s", bURL, c.CardUUID)
 }
 
+// Evaluator вычисляет выражения параметров запроса для заданного интервала.
 type Evaluator interface {
+	// EvalStr вычисляет строковое выражение для интервала от from до to.
 	EvalStr(
 		ctx context.Context,
 		expr string,
@@ -138,6 +192,7 @@ type Evaluator interface {
 	) (string, error)
 }
 
+// ResolveParams вычисляет параметры запроса и объединяет ошибки вычисления.
 func (c *Card) ResolveParams(
 	ctx context.Context,
 	eval Evaluator,
@@ -166,27 +221,43 @@ func (c *Card) ResolveParams(
 	return evErr
 }
 
+// RecipientType задаёт канал доставки отчёта.
 type RecipientType string
 
+// Типы адресатов задают каналы доставки отчёта.
 const (
-	EmailRecipient    = "email"
+	// EmailRecipient — доставка по электронной почте.
+	EmailRecipient = "email"
+	// TelegramRecipient — доставка через Telegram.
 	TelegramRecipient = "tg"
-	SambaRecipient    = "smb"
-	MaxRecipient      = "max"
+	// SambaRecipient — доставка на SMB-ресурс.
+	SambaRecipient = "smb"
+	// MaxRecipient — доставка через Max.
+	MaxRecipient = "max"
 )
 
+// Recipient содержит настройки доставки отчёта одному адресату.
 type Recipient struct {
-	Name       string          `json:"name"`
-	Config     json.RawMessage `json:"config"`
-	RemotePath *string         `json:"remote_path,omitempty"`
-	Chat       *Chat           `json:"chat,omitempty"`
-	ThreadID   *int            `json:"thread_id,omitempty"`
-	Email      *EmailTemplate  `json:"email,omitempty"`
-	Type       RecipientType   `json:"type"`
+	// Name — имя адресата.
+	Name string `json:"name"`
+	// Config — общие настройки канала доставки.
+	Config json.RawMessage `json:"config"`
+	// RemotePath — путь назначения на удалённом ресурсе.
+	RemotePath *string `json:"remote_path,omitempty"`
+	// Chat — чат назначения.
+	Chat *Chat `json:"chat,omitempty"`
+	// ThreadID — тема чата назначения.
+	ThreadID *int `json:"thread_id,omitempty"`
+	// Email — шаблон письма.
+	Email *EmailTemplate `json:"email,omitempty"`
+	// Type — тип канала доставки.
+	Type RecipientType `json:"type"`
 
+	// NeedDeleteAfterEndOfDay — удалять ли отправленное сообщение в конце дня.
 	NeedDeleteAfterEndOfDay bool `json:"need_delete_after_end_of_day"`
 }
 
+// String форматирует сведения об адресате, экранируя HTML.
 func (r Recipient) String() string {
 	funcMap := template.FuncMap{
 		"html": func(v any) string {
@@ -210,47 +281,81 @@ func (r Recipient) String() string {
 	return buf.String()
 }
 
+// EmailTemplate задаёт адресатов и содержимое письма с отчётом.
 type EmailTemplate struct {
-	Dest    []string `json:"dest"`
-	Copy    []string `json:"copy"`
-	Subject string   `json:"subject"`
-	Body    *string  `json:"body,omitempty"`
+	// Dest — основные получатели письма.
+	Dest []string `json:"dest"`
+	// Copy — получатели копии письма.
+	Copy []string `json:"copy"`
+	// Subject — тема письма.
+	Subject string `json:"subject"`
+	// Body — текст письма, если он задан.
+	Body *string `json:"body,omitempty"`
 }
 
+// Типы чатов различают Telegram и Max.
 const (
-	ChatTypeTg  = "tg"
+	// ChatTypeTg — чат Telegram.
+	ChatTypeTg = "tg"
+	// ChatTypeMax — чат Max.
 	ChatTypeMax = "max"
 )
 
+// Chat содержит настройки чата для доставки отчёта.
 type Chat struct {
-	ChatID      int64   `json:"chat_id"`
-	Title       *string `json:"title,omitempty"`
-	Type        string  `json:"type"`
+	// ChatID — идентификатор чата.
+	ChatID int64 `json:"chat_id"`
+	// Title — название чата.
+	Title *string `json:"title,omitempty"`
+	// Type — тип чата в сервисе.
+	Type string `json:"type"`
+	// Description — описание чата.
 	Description *string `json:"description,omitempty"`
-	IsActive    bool    `json:"is_active"`
-	ChType      string  `json:"ch_type"`
+	// IsActive — разрешена ли доставка в чат.
+	IsActive bool `json:"is_active"`
+	// ChType — тип сервиса обмена сообщениями.
+	ChType string `json:"ch_type"`
 }
+
+// Template содержит сохранённый шаблон экспорта отчёта.
 type Template struct {
-	ID           int    `json:"id"`
-	Title        string `json:"title"`
-	Type         string `json:"type"`
+	// ID — идентификатор шаблона.
+	ID int `json:"id"`
+	// Title — название шаблона.
+	Title string `json:"title"`
+	// Type — тип шаблона.
+	Type string `json:"type"`
+	// TemplateText — текст шаблона.
 	TemplateText string `json:"template_text"`
 }
 
+// Cron содержит расписание запуска отчёта.
 type Cron struct {
-	Name        string `json:"name"`
-	Cron        string `json:"cron"`
+	// Name — имя расписания.
+	Name string `json:"name"`
+	// Cron — cron-выражение запуска.
+	Cron string `json:"cron"`
+	// Description — описание расписания.
 	Description string `json:"description"`
-	IsActive    bool   `json:"is_active"`
-	EventType   int    `json:"event_type"`
-}
-type Export struct {
-	Format   reportFormat        `json:"format"`
-	Template *Template           `json:"template,omitempty"`
-	FileName *string             `json:"file_name,omitempty"`
-	Order    map[string][]string `json:"order,omitempty"`
+	// IsActive — включено ли расписание.
+	IsActive bool `json:"is_active"`
+	// EventType — тип создаваемого события.
+	EventType int `json:"event_type"`
 }
 
+// Export задаёт формат и настройки экспорта отчёта.
+type Export struct {
+	// Format — формат выходного файла.
+	Format reportFormat `json:"format"`
+	// Template — шаблон вывода, если он задан.
+	Template *Template `json:"template,omitempty"`
+	// FileName — имя выходного файла, если оно задано.
+	FileName *string `json:"file_name,omitempty"`
+	// Order — порядок столбцов для листов таблицы.
+	Order map[string][]string `json:"order,omitempty"`
+}
+
+// String форматирует настройки экспорта по текстовому шаблону.
 func (e Export) String() string {
 	tmpl, err := template.New("export").
 		Parse(exportStringTemplate)

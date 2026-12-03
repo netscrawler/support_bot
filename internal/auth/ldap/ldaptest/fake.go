@@ -12,13 +12,20 @@ import (
 
 // Fake воспроизводит ответы каталога и записывает вызовы для сценариев входа.
 type Fake struct {
-	mu          sync.Mutex
-	ByLogin     map[string]ldap.User
-	Passwords   map[string]string
-	AuthError   error
+	// mu — мьютекс защиты изменяемого состояния.
+	mu sync.Mutex
+	// ByLogin — пользователи каталога по логину.
+	ByLogin map[string]ldap.User
+	// Passwords — тестовые пароли пользователей.
+	Passwords map[string]string
+	// AuthError — ошибка, возвращаемая при проверке пароля.
+	AuthError error
+	// LookupError — ошибка, возвращаемая при поиске пользователя.
 	LookupError error
+	// GroupsError — ошибка, возвращаемая при чтении групп.
 	GroupsError error
-	Calls       []string
+	// Calls — последовательность выполненных вызовов.
+	Calls []string
 }
 
 // Authenticate сверяет пароль без сетевого подключения.

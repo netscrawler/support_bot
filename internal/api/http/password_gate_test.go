@@ -17,7 +17,9 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// gateTok содержит тестовый токен сессии для проверки смены пароля.
 	gateTok = "gate-tok"
 )
 

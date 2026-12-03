@@ -1,3 +1,4 @@
+// Package httplib содержит HTTP-ответы, маршрутизацию и разбор запросов.
 package httplib
 
 import (

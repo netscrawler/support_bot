@@ -17,32 +17,54 @@ import (
 
 // touchInterval — как часто обновляется last_request_at.
 const (
+	// touchInterval — минимальный интервал обновления времени последней активности.
 	touchInterval = time.Minute
 )
 
 // Principal — аутентифицированная учётка запроса.
 type Principal struct {
-	SessionID, TokenID, AccountID           uuid.UUID
-	Login, DisplayName, Email, Source, Role string
-	Permissions                             []string
-	MustChangePassword                      bool
-	CSRFToken                               string
-	Method                                  audit.Method // session | token
+	// SessionID — идентификатор серверной сессии.
+	SessionID uuid.UUID
+	// TokenID — идентификатор API-токена.
+	TokenID uuid.UUID
+	// AccountID — идентификатор учётной записи.
+	AccountID uuid.UUID
+	// Login — нормализованный логин учётной записи.
+	Login string
+	// DisplayName — отображаемое имя пользователя.
+	DisplayName string
+	// Email — адрес электронной почты.
+	Email string
+	// Source — источник учётной записи.
+	Source string
+	// Role — роль пользователя.
+	Role string
+	// Permissions — дополнительные полномочия учётной записи.
+	Permissions []string
+	// MustChangePassword — признак обязательной смены пароля.
+	MustChangePassword bool
+	// CSRFToken — токен защиты сессии от подделки запросов.
+	CSRFToken string
+	// Method — способ аутентификации.
+	Method audit.Method // session | token
 }
 
+// principalKey — данные для проверки principal key.
 type principalKey struct{}
 
+// WithPrincipal — сохраняет аутентифицированного пользователя в контексте.
 func WithPrincipal(ctx context.Context, p Principal) context.Context {
 	return context.WithValue(ctx, principalKey{}, p)
 }
 
+// PrincipalFrom — извлекает аутентифицированного пользователя из контекста.
 func PrincipalFrom(ctx context.Context) (Principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(Principal)
 
 	return p, ok
 }
 
-// EffectivePermissions — права роли: admin имеет оба полномочия (LK-ROLE-05),
+// EffectivePermissions — права роли: admin имеет оба полномочия,
 // editor — выданные, остальные — никаких. Всегда не nil: в JSON получается [].
 func EffectivePermissions(role string, stored []string) []string {
 	switch role {

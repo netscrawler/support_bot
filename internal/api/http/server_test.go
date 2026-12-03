@@ -15,8 +15,10 @@ import (
 	"support_bot/internal/models"
 )
 
+// notFoundProvider возвращает отсутствие отчёта в тестах сервера.
 type notFoundProvider struct{}
 
+// GenerateReport возвращает результат генерации отчёта.
 func (notFoundProvider) GenerateReport(
 	context.Context,
 	string,
@@ -24,6 +26,7 @@ func (notFoundProvider) GenerateReport(
 	return models.Data{}, models.ErrNotFound
 }
 
+// serve отправляет тестовый запрос в HTTP-сервер.
 func serve(
 	t *testing.T,
 	enabled bool,
@@ -48,6 +51,7 @@ func serve(
 	return rec
 }
 
+// TestServer_NotFoundJSON проверяет сценарий server not found json.
 func TestServer_NotFoundJSON(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -101,6 +105,7 @@ func TestServer_NotFoundJSON(t *testing.T) {
 	}
 }
 
+// TestServer_LoginRateLimited проверяет сценарий server login rate limited.
 func TestServer_LoginRateLimited(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	s := New(
@@ -132,6 +137,7 @@ func TestServer_LoginRateLimited(t *testing.T) {
 	}
 }
 
+// TestServer_LoginForeignOrigin проверяет сценарий server login foreign origin.
 func TestServer_LoginForeignOrigin(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	s := New(
@@ -175,6 +181,7 @@ func testLK(log *slog.Logger) LKDeps {
 	}
 }
 
+// TestServer_MeWithoutCookie проверяет сценарий server me without cookie.
 func TestServer_MeWithoutCookie(t *testing.T) {
 	if rec := serve(
 		t,

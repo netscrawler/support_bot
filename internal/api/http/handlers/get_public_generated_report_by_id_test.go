@@ -12,8 +12,13 @@ import (
 	"support_bot/internal/pkg/httplib"
 )
 
-type fakeProvider struct{ err error }
+// fakeProvider возвращает заданную ошибку в тестах отчётов.
+type fakeProvider struct {
+	// err ошибка, возвращаемая тестовым поставщиком.
+	err error
+}
 
+// GenerateReport возвращает результат генерации отчёта.
 func (f fakeProvider) GenerateReport(
 	context.Context,
 	string,
@@ -21,6 +26,7 @@ func (f fakeProvider) GenerateReport(
 	return models.Data{}, f.err
 }
 
+// TestGetGeneratedReportByID_Errors проверяет сценарий get generated report by id errors.
 func TestGetGeneratedReportByID_Errors(t *testing.T) {
 	tests := []struct {
 		name string
@@ -50,6 +56,7 @@ func TestGetGeneratedReportByID_Errors(t *testing.T) {
 	}
 }
 
+// TestGetGeneratedReportByID_ErrorBody проверяет сценарий get generated report by id error body.
 func TestGetGeneratedReportByID_ErrorBody(t *testing.T) {
 	h := NewHandler(
 		fakeProvider{err: models.ErrNotFound},

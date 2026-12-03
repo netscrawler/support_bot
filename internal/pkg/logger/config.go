@@ -1,3 +1,4 @@
+// Package logger настраивает журналирование приложения.
 package logger
 
 import (

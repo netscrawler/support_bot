@@ -1,3 +1,4 @@
+// Package config загружает и проверяет настройки приложения.
 package config
 
 import (

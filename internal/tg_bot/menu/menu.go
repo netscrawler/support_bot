@@ -1,3 +1,4 @@
+// Package menu создаёт меню Telegram-бота.
 package menu
 
 import (

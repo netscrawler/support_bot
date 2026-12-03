@@ -1,3 +1,4 @@
+// Package cli реализует команды управления приложением.
 package cli
 
 import (

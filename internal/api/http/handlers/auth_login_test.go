@@ -22,16 +22,24 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// testPW задаёт тестовое значение для test pw.
 	testPW   = "S3cretPassw0rd!"
+	// selectQ задаёт фрагмент SQL-запроса для проверки select q.
 	selectQ  = "from accounts where login"
+	// updateQ задаёт фрагмент SQL-запроса для проверки update q.
 	updateQ  = "update accounts set failed_logins"
+	// auditQ задаёт фрагмент SQL-запроса для проверки audit q.
 	auditQ   = "insert into audit_events"
+	// loginURL задаёт путь запроса для теста login url.
 	loginURL = "/api/v1/auth/login"
 )
 
+// testHash хранит хеш тестового пароля.
 var testHash string
 
+// TestMain проверяет сценарий main.
 func TestMain(m *testing.M) {
 	var err error
 
@@ -42,13 +50,19 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// errBody представляет JSON-ошибку, проверяемую тестами.
 type errBody struct {
+	// Code HTTP-код ответа.
 	Code      int    `json:"code"`
+	// Message текст ошибки для клиента.
 	Message   string `json:"message"`
+	// Error машинный код ошибки.
 	Error     string `json:"error"`
+	// RequestID идентификатор запроса для диагностики.
 	RequestID string `json:"request_id"`
 }
 
+// anyArgs выполняет операцию any args.
 func anyArgs(n int) []any {
 	a := make([]any, n)
 	for i := range a {
@@ -102,6 +116,7 @@ func call(
 	return rec, logs.String()
 }
 
+// selectAccount выполняет операцию select account.
 func selectAccount(pool pgxmock.PgxPoolIface, login string) {
 	hash := testHash
 	pool.ExpectQuery(selectQ).WithArgs(login).WillReturnRows(
@@ -116,6 +131,7 @@ func selectAccount(pool pgxmock.PgxPoolIface, login string) {
 	)
 }
 
+// TestLogin_InvalidCredentialsIdentical проверяет сценарий login invalid credentials identical.
 func TestLogin_InvalidCredentialsIdentical(t *testing.T) {
 	unknown, unknownLog := call(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin()
@@ -163,6 +179,7 @@ func TestLogin_InvalidCredentialsIdentical(t *testing.T) {
 	}
 }
 
+// expectLogin настраивает ожидания SQL-запроса для login.
 func expectLogin(p pgxmock.PgxPoolIface) {
 	p.ExpectBegin()
 	selectAccount(p, "ivanov")
@@ -196,6 +213,7 @@ func expectSession(p pgxmock.PgxPoolIface, oldHash []byte) {
 	p.ExpectCommit()
 }
 
+// sessionCookie выполняет операцию session cookie.
 func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 
@@ -210,6 +228,7 @@ func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
+// TestLogin_Success проверяет сценарий login success.
 func TestLogin_Success(t *testing.T) {
 	rec, logs := call(t, func(p pgxmock.PgxPoolIface) {
 		expectLogin(p)
@@ -241,6 +260,7 @@ func TestLogin_Success(t *testing.T) {
 	}
 }
 
+// TestLogin_ReplacesPresentedSession проверяет сценарий login replaces presented session.
 func TestLogin_ReplacesPresentedSession(t *testing.T) {
 	const old = "old-token"
 
@@ -260,6 +280,7 @@ func TestLogin_ReplacesPresentedSession(t *testing.T) {
 	}
 }
 
+// TestLogin_RejectsAuthorizationHeader проверяет сценарий login rejects authorization header.
 func TestLogin_RejectsAuthorizationHeader(t *testing.T) {
 	rec, _ := call(t, func(pgxmock.PgxPoolIface) {}, "ivanov", testPW,
 		func(r *http.Request) { r.Header.Set("Authorization", "Bearer x") })
@@ -276,6 +297,7 @@ func TestLogin_RejectsAuthorizationHeader(t *testing.T) {
 	}
 }
 
+// TestLogin_InternalErrorNoLeak проверяет сценарий login internal error no leak.
 func TestLogin_InternalErrorNoLeak(t *testing.T) {
 	rec, logs := call(t, func(p pgxmock.PgxPoolIface) {
 		p.ExpectBegin().WillReturnError(errors.New("db down"))

@@ -9,6 +9,7 @@ import (
 	"support_bot/internal/models"
 )
 
+// TestFromDomain проверяет сценарий from domain.
 func TestFromDomain(t *testing.T) {
 	validation := &auth.ValidationError{
 		Field:   "name",
@@ -146,6 +147,7 @@ func TestFromDomain(t *testing.T) {
 	}
 }
 
+// TestContextualFactories проверяет сценарий contextual factories.
 func TestContextualFactories(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -182,6 +184,7 @@ func TestContextualFactories(t *testing.T) {
 	}
 }
 
+// TestTransportFactories проверяет сценарий transport factories.
 func TestTransportFactories(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -231,6 +234,7 @@ func TestTransportFactories(t *testing.T) {
 	}
 }
 
+// TestFromDomain_ValidationResponseMessage проверяет сценарий from domain validation response message.
 func TestFromDomain_ValidationResponseMessage(t *testing.T) {
 	tests := []struct {
 		name    string

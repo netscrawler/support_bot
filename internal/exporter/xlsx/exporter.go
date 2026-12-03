@@ -1,3 +1,4 @@
+// Package xlsx экспортирует данные отчётов в XLSX.
 package xlsx
 
 import (
@@ -14,17 +15,25 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+// Виды дат определяют форматирование ячеек XLSX.
 const (
-	kindDate     = "date"
+	// kindDate обозначает дату без времени.
+	kindDate = "date"
+	// kindDateTime обозначает дату со временем.
 	kindDateTime = "datetime"
 )
 
+// Exporter собирает именованные листы данных в одну книгу XLSX.
 type Exporter struct {
-	buf   map[string][]map[string]any
+	// buf — именованные листы данных.
+	buf map[string][]map[string]any
+	// order — порядок столбцов каждого листа.
 	order map[string][]string
-	name  string
+	// name — основа имени выходной книги.
+	name string
 }
 
+// New создаёт экспортёр XLSX для данных с заданным порядком столбцов.
 func New(
 	data map[string][]map[string]any,
 	name string,
@@ -37,6 +46,7 @@ func New(
 	}
 }
 
+// Export собирает книгу XLSX и возвращает её как файл для доставки.
 func (e *Exporter) Export() (*models.Data, error) {
 	buf, err := e.createXlsxBook(e.buf)
 	if err != nil {
@@ -51,6 +61,7 @@ func (e *Exporter) Export() (*models.Data, error) {
 	return &fd, nil
 }
 
+// createXlsxBook создаёт листы и стили книги из именованных данных.
 func (e *Exporter) createXlsxBook(
 	dataMap map[string][]map[string]any,
 ) (*bytes.Buffer, error) {
@@ -210,9 +221,12 @@ func detectValueType(val string) (any, string) {
 	}
 
 	// time (несколько форматов)
+	// timeLayout связывает формат разбора времени с видом ячейки XLSX.
 	type timeLayout struct {
+		// layout — формат даты или времени для разбора.
 		layout string
-		kind   string
+		// kind — вид форматирования ячейки.
+		kind string
 	}
 
 	layouts := []timeLayout{
@@ -240,6 +254,7 @@ func detectValueType(val string) (any, string) {
 	return val, ""
 }
 
+// sanitizeSheetName заменяет недопустимые символы и ограничивает имя листа 31 байтом.
 func sanitizeSheetName(name string) string {
 	// Удаляем или заменяем запрещённые символы
 	replacer := strings.NewReplacer(
@@ -272,6 +287,7 @@ func sanitizeSheetName(name string) string {
 	return sanitized
 }
 
+// isValidSheetNameStart проверяет латинскую или русскую букву и подчёркивание.
 func isValidSheetNameStart(b rune) bool {
 	return (b >= 'A' && b <= 'Z') ||
 		(b >= 'a' && b <= 'z') ||
@@ -298,6 +314,7 @@ func getAutoWidth(records [][]any, colIdx int) float64 {
 	return maxWidth
 }
 
+// splitMeta отделяет служебную запись _meta от строк листа.
 func splitMeta(records []map[string]any) (
 	meta map[string]any,
 	data []map[string]any,

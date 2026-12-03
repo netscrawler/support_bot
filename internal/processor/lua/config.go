@@ -1,3 +1,4 @@
+// Package lua выполняет Lua-скрипты обработки данных.
 package lua
 
 import (

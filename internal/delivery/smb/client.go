@@ -1,3 +1,4 @@
+// Package smb сохраняет отчёты на SMB-ресурсе.
 package smb
 
 import (

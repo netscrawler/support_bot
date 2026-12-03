@@ -1,3 +1,4 @@
+// Package pipeline_test проверяет запуск Lua-этапов через публичный API.
 package pipeline_test
 
 import (
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestLuaRunner_ErrorMetric проверяет учёт ошибки выполнения Lua-этапа в метрике.
 func TestLuaRunner_ErrorMetric(t *testing.T) {
 	cfg := lua.Config{ExecutionTimeout: time.Minute, MaxMemoryMB: 64}
 	runner := pipeline.NewLuaRunner(lua.NewManager(&cfg, nil, &luastd.STD{}))

@@ -6,22 +6,33 @@ import (
 	"support_bot/internal/pkg/text"
 )
 
+// sendKind определяет способ доставки части отчёта.
 type sendKind int
 
+// Виды данных различают текст, форматированный текст, файл и изображение.
 const (
+	// SendTextKind — обычный текст.
 	SendTextKind sendKind = iota
+	// sendImageKind — изображение.
 	sendImageKind
+	// sendFileKind — файл.
 	sendFileKind
+	// SendRichTextKind — форматированный текст.
 	SendRichTextKind
 )
 
+// Data содержит одну часть отчёта и её способ доставки.
 type Data struct {
-	Data     *bytes.Buffer
+	// Data — байты содержимого.
+	Data *bytes.Buffer
+	// FileName — имя файла при доставке.
 	FileName string
 
+	// Type — способ доставки содержимого.
 	Type sendKind
 }
 
+// NewTextData создаёт обычную или форматированную текстовую часть отчёта.
 func NewTextData(buf *bytes.Buffer, eType string) Data {
 	if eType == "rich_text" {
 		return Data{
@@ -36,6 +47,7 @@ func NewTextData(buf *bytes.Buffer, eType string) Data {
 	}
 }
 
+// NewImageData создаёт изображение и вычисляет его имя из шаблона.
 func NewImageData(image *bytes.Buffer, name string) (Data, error) {
 	n, err := text.ExecuteTemplate(name, nil)
 	if err != nil {
@@ -49,6 +61,7 @@ func NewImageData(image *bytes.Buffer, name string) (Data, error) {
 	}, nil
 }
 
+// NewFileData создаёт файл и вычисляет его имя из шаблона.
 func NewFileData(file *bytes.Buffer, name string) (Data, error) {
 	n, err := text.ExecuteTemplate(name, nil)
 	if err != nil {
@@ -62,10 +75,12 @@ func NewFileData(file *bytes.Buffer, name string) (Data, error) {
 	}, nil
 }
 
+// Read читает содержимое части отчёта.
 func (d Data) Read(p []byte) (n int, err error) {
 	return d.Data.Read(p)
 }
 
+// Name возвращает имя файла части отчёта.
 func (d Data) Name() string {
 	return d.FileName
 }

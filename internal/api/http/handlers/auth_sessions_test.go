@@ -18,11 +18,17 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают значения для тестов HTTP-обработчиков.
 const (
+	// getSessQ задаёт фрагмент SQL-запроса для проверки get sess q.
 	getSessQ = "from sessions s join accounts a"
+	// delSessQ задаёт фрагмент SQL-запроса для проверки del sess q.
 	delSessQ = "delete from sessions where id"
+	// listQ задаёт фрагмент SQL-запроса для проверки list q.
 	listQ    = "from sessions where account_id"
+	// sessTok задаёт тестовое значение для sess tok.
 	sessTok  = "tok"
+	// sessCSRF задаёт тестовое значение для sess csrf.
 	sessCSRF = "csrf-1"
 )
 
@@ -31,8 +37,10 @@ var (
 	otherID = uuid.MustParse("00000000-0000-0000-0000-0000000000b2")
 )
 
+// pg выполняет операцию pg.
 func pg(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
 
+// expectLookup настраивает ожидания SQL-запроса для lookup.
 func expectLookup(p pgxmock.PgxPoolIface) {
 	now := time.Now()
 	p.ExpectQuery(getSessQ).WithArgs(auth.HashToken(sessTok)).WillReturnRows(
@@ -131,6 +139,7 @@ func callSess(
 	return rec
 }
 
+// cleared выполняет операцию cleared.
 func cleared(rec *httptest.ResponseRecorder) bool {
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == auth.CookieName && c.MaxAge < 0 {
@@ -141,6 +150,7 @@ func cleared(rec *httptest.ResponseRecorder) bool {
 	return false
 }
 
+// TestLogout проверяет сценарий logout.
 func TestLogout(t *testing.T) {
 	url := "/api/v1/auth/logout"
 
@@ -183,6 +193,7 @@ func TestLogout(t *testing.T) {
 	}
 }
 
+// TestMe проверяет сценарий me.
 func TestMe(t *testing.T) {
 	rec := callSess(
 		t,
@@ -208,6 +219,7 @@ func TestMe(t *testing.T) {
 	}
 }
 
+// TestListSessions проверяет сценарий list sessions.
 func TestListSessions(t *testing.T) {
 	rec := callSess(t, func(p pgxmock.PgxPoolIface) {
 		expectLookup(p)
@@ -238,6 +250,7 @@ func TestListSessions(t *testing.T) {
 	}
 }
 
+// TestDeleteSession проверяет сценарий delete session.
 func TestDeleteSession(t *testing.T) {
 	url := "/api/v1/auth/sessions/" + otherID.String()
 
@@ -277,6 +290,7 @@ func TestDeleteSession(t *testing.T) {
 	}
 }
 
+// TestMe_Token проверяет сценарий me token.
 func TestMe_Token(t *testing.T) {
 	const tok = "lk_secret"
 

@@ -1,3 +1,4 @@
+// Package evaluator_test проверяет вычисление выражений через публичный API.
 package evaluator_test
 
 import (

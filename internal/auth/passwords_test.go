@@ -17,25 +17,37 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 )
 
+// Константы задают тестовые значения и шаблоны запросов для passwords.
 const (
-	newPW        = "BrandNewPassword-1!"
-	getByIDSQL   = "select id, login"
-	chgPwSQL     = "must_change_password = false"
-	resetPwSQL   = "must_change_password = true, failed_logins = 0"
-	delSessSQL   = "delete from sessions where account_id"
+	// newPW — новый пароль в тестах.
+	newPW = "BrandNewPassword-1!"
+	// getByIDSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	getByIDSQL = "select id, login"
+	// chgPwSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	chgPwSQL = "must_change_password = false"
+	// resetPwSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	resetPwSQL = "must_change_password = true, failed_logins = 0"
+	// delSessSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
+	delSessSQL = "delete from sessions where account_id"
+	// revokeAllSQL — фрагмент SQL-запроса, используемый тестовым ожиданием.
 	revokeAllSQL = "update api_tokens set revoked_at"
 )
 
+// Тестовые значения задают повторяемые входные данные для passwords.
 var (
-	pwID     = uuid.MustParse("00000000-0000-0000-0000-00000000c0de")
+	// pwID — фиксированный идентификатор тестовой записи.
+	pwID = uuid.MustParse("00000000-0000-0000-0000-00000000c0de")
+	// pwTarget — фиксированный идентификатор тестовой записи.
 	pwTarget = uuid.MustParse("00000000-0000-0000-0000-00000000ffee")
-	pwAdmin  = uuid.MustParse("00000000-0000-0000-0000-00000000a000")
+	// pwAdmin — фиксированный идентификатор тестовой записи.
+	pwAdmin = uuid.MustParse("00000000-0000-0000-0000-00000000a000")
 )
 
 // details сверяет детали события аудита как JSON-объект: порядок ключей у
 // encoding/json/v2 для map не определён, сравниваются значения счётчиков.
 type details map[string]any
 
+// Match — данные для проверки match.
 func (d details) Match(v any) bool {
 	b, ok := v.([]byte)
 	if !ok {
@@ -89,6 +101,7 @@ func expectRevokeAll(pool pgxmock.PgxPoolIface, sessions, tokens int64) {
 		WillReturnResult(pgxmock.NewResult("UPDATE", tokens))
 }
 
+// TestChangePassword — проверяет сценарий change password.
 func TestChangePassword(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -139,6 +152,7 @@ func TestChangePassword(t *testing.T) {
 	}
 }
 
+// TestChangePassword_WrongCurrent — проверяет сценарий change password wrong current.
 func TestChangePassword_WrongCurrent(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -161,6 +175,7 @@ func TestChangePassword_WrongCurrent(t *testing.T) {
 	}
 }
 
+// TestChangePassword_NotLocal — проверяет сценарий change password not local.
 func TestChangePassword_NotLocal(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -187,6 +202,7 @@ func TestChangePassword_NotLocal(t *testing.T) {
 	}
 }
 
+// TestChangePassword_InvalidNew — проверяет сценарий change password invalid new.
 func TestChangePassword_InvalidNew(t *testing.T) {
 	s, _ := newSessions(t)
 
@@ -206,10 +222,13 @@ func TestChangePassword_InvalidNew(t *testing.T) {
 
 // codesStub запоминает учётку отзыва кодов привязки.
 type codesStub struct {
+	// id — идентификатор тестовой учётной записи.
 	id uuid.UUID
-	n  int
+	// n — число отозванных кодов.
+	n int
 }
 
+// RevokeAccountCodes — данные для проверки revoke account codes.
 func (c *codesStub) RevokeAccountCodes(
 	_ context.Context,
 	accountID uuid.UUID,
@@ -219,6 +238,7 @@ func (c *codesStub) RevokeAccountCodes(
 	return c.n, nil
 }
 
+// TestChangePassword_RevokesLinkCodes — проверяет сценарий change password revokes link codes.
 func TestChangePassword_RevokesLinkCodes(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -261,6 +281,7 @@ func TestChangePassword_RevokesLinkCodes(t *testing.T) {
 	}
 }
 
+// TestResetPassword — проверяет сценарий reset password.
 func TestResetPassword(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -301,6 +322,7 @@ func TestResetPassword(t *testing.T) {
 	}
 }
 
+// TestResetPassword_NotFound — проверяет сценарий reset password not found.
 func TestResetPassword_NotFound(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -330,6 +352,7 @@ func TestResetPassword_NotFound(t *testing.T) {
 	}
 }
 
+// TestResetPassword_NotLocal — проверяет сценарий reset password not local.
 func TestResetPassword_NotLocal(t *testing.T) {
 	s, pool := newSessions(t)
 
@@ -360,6 +383,7 @@ func TestResetPassword_NotLocal(t *testing.T) {
 	}
 }
 
+// TestResetPassword_InvalidNew — проверяет сценарий reset password invalid new.
 func TestResetPassword_InvalidNew(t *testing.T) {
 	s, _ := newSessions(t)
 

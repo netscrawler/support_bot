@@ -23,7 +23,9 @@ func GenerateEnv(v any, prefix, groupComment string) (string, error) {
 
 	if groupComment != "" {
 		for line := range strings.SplitSeq(groupComment, "\n") {
-			b.WriteString("# " + line + "\n")
+			b.WriteString("# ")
+			b.WriteString(line)
+			b.WriteString("\n")
 		}
 
 		b.WriteString("\n")
@@ -88,7 +90,9 @@ func GenerateEnv(v any, prefix, groupComment string) (string, error) {
 
 		if comment != "" {
 			for line := range strings.SplitSeq(comment, "\n") {
-				b.WriteString("# " + line + "\n")
+				b.WriteString("# ")
+				b.WriteString(line)
+				b.WriteString("\n")
 			}
 		}
 
@@ -101,7 +105,10 @@ func GenerateEnv(v any, prefix, groupComment string) (string, error) {
 			value = "[" + strings.Join(sliceVals, ",") + "]"
 		}
 
-		b.WriteString(envKey + "=" + value + "\n\n")
+		b.WriteString(envKey)
+		b.WriteString("=")
+		b.WriteString(value)
+		b.WriteString("\n\n")
 	}
 
 	return b.String(), nil

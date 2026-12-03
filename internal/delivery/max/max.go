@@ -1,3 +1,4 @@
+// Package maxadp доставляет отчёты через Max.
 package maxadp
 
 import (

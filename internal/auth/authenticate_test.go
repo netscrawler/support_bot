@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// TestEffectivePermissions — проверяет сценарий effective permissions.
 func TestEffectivePermissions(t *testing.T) {
 	if got := EffectivePermissions(
 		RoleAdmin,

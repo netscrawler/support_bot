@@ -1,3 +1,4 @@
+// Package prometheus получает данные из Prometheus.
 package prometheus
 
 import (
